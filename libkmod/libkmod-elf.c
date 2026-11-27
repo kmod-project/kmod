@@ -33,6 +33,8 @@ enum kmod_elf_section {
 	KMOD_ELF_SECTION_SYMTAB,
 	KMOD_ELF_SECTION_VERSIONS,
 	KMOD_ELF_SECTION_BUILD_ID,
+	KMOD_ELF_SECTION_VERSION_EXT_CRCS,
+	KMOD_ELF_SECTION_VERSION_EXT_NAMES,
 	KMOD_ELF_SECTION_MAX,
 };
 
@@ -43,6 +45,8 @@ static const char *const section_name_map[] = {
 	[KMOD_ELF_SECTION_SYMTAB] = ".symtab",
 	[KMOD_ELF_SECTION_VERSIONS] = "__versions",
 	[KMOD_ELF_SECTION_BUILD_ID] = ".note.gnu.build-id",
+	[KMOD_ELF_SECTION_VERSION_EXT_CRCS] = "__version_ext_crcs",
+	[KMOD_ELF_SECTION_VERSION_EXT_NAMES] = "__version_ext_names",
 };
 
 struct kmod_elf {
@@ -581,12 +585,13 @@ int kmod_elf_get_modversions(const struct kmod_elf *elf, struct kmod_modversion 
 	return count;
 }
 
-static int elf_strip_versions_section(const struct kmod_elf *elf, uint8_t *changed)
+static int elf_strip_section(const struct kmod_elf *elf, const char *section,
+			     uint8_t *changed)
 {
 	uint64_t off, size;
 	const void *buf;
 	/* the off and size values are not used, supply them as dummies */
-	int idx = kmod_elf_get_section(elf, "__versions", &off, &size);
+	int idx = kmod_elf_get_section(elf, section, &off, &size);
 	uint64_t val;
 
 	if (idx < 0)
@@ -606,6 +611,25 @@ static int elf_strip_versions_section(const struct kmod_elf *elf, uint8_t *chang
 	val &= ~(uint64_t)SHF_ALLOC;
 
 	return elf_set_uint(elf, off, size, val, changed);
+}
+
+static int elf_strip_versions_section(const struct kmod_elf *elf, uint8_t *changed)
+{
+	static const char *const sections[] = {
+		"__versions",
+		"__version_ext_crcs",
+		"__version_ext_names",
+	};
+	size_t i;
+	int err;
+
+	for (i = 0; i < ARRAY_SIZE(sections); i++) {
+		err = elf_strip_section(elf, sections[i], changed);
+		if (err < 0)
+			return err;
+	}
+
+	return 0;
 }
 
 static int elf_strip_vermagic(const struct kmod_elf *elf, uint8_t *changed)
@@ -955,6 +979,57 @@ static int kmod_elf_crc_find(const struct kmod_elf *elf, uint64_t off,
 	return -1;
 }
 
+/*
+ * Look up the CRC of a symbol in the extended modversions tables
+ * (__version_ext_crcs / __version_ext_names). Kernels built with
+ * CONFIG_EXTENDED_MODVERSIONS record all symbol CRCs there, including
+ * those whose names are too long for __versions, e.g. Rust symbols.
+ */
+static int kmod_elf_ext_crc_find(const struct kmod_elf *elf, const char *name,
+				 uint64_t *crc)
+{
+	uint64_t crc_off, crc_size, name_off, name_size, i, count;
+	const char *names;
+
+	crc_off = elf->sections[KMOD_ELF_SECTION_VERSION_EXT_CRCS].offset;
+	crc_size = elf->sections[KMOD_ELF_SECTION_VERSION_EXT_CRCS].size;
+	name_off = elf->sections[KMOD_ELF_SECTION_VERSION_EXT_NAMES].offset;
+	name_size = elf->sections[KMOD_ELF_SECTION_VERSION_EXT_NAMES].size;
+	if (crc_off == 0 || name_off == 0)
+		return -1;
+
+	if (crc_size % sizeof(uint32_t) != 0) {
+		ELFDBG(elf,
+		       "unexpected __version_ext_crcs of length %" PRIu64
+		       ", not multiple of %zu as expected.\n",
+		       crc_size, sizeof(uint32_t));
+		return -1;
+	}
+
+	count = crc_size / sizeof(uint32_t);
+	names = elf_get_mem(elf, name_off);
+
+	for (i = 0; i < count; i++) {
+		size_t len = strnlen(names, name_size);
+
+		if (len == name_size) {
+			ELFDBG(elf, "more extended version crcs than names\n");
+			return -1;
+		}
+
+		if (streq(name, names)) {
+			*crc = elf_get_uint(elf, crc_off + i * sizeof(uint32_t),
+					    sizeof(uint32_t));
+			return i;
+		}
+
+		names += len + 1;
+		name_size -= len + 1;
+	}
+
+	return -1;
+}
+
 /* from module-init-tools:elfops_core.c */
 #ifndef STT_REGISTER
 #define STT_REGISTER 13 /* Global register reserved to app. */
@@ -1107,6 +1182,8 @@ int kmod_elf_get_dependency_symbols(const struct kmod_elf *elf,
 		idx = kmod_elf_crc_find(elf, ver_off, versionslen, name, &crc);
 		if (idx >= 0 && visited_versions != NULL)
 			visited_versions[idx] = 1;
+		else if (idx < 0 && kmod_elf_ext_crc_find(elf, name, &crc) < 0)
+			crc = 0;
 		symcrcs[i] = crc;
 	}
 
