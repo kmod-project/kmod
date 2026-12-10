@@ -685,6 +685,10 @@ static int alias_1(void)
 		"bar[aaa][bbbb]sss",
 		"kmod[p.b]lib",
 		"[az]1234[AZ]",
+		"pci:v-d-[0-9]-sv",
+		"usb-[a-z]-[0-9-]",
+		"test]1234",
+		"test[1234",
 		// clang-format on
 	};
 

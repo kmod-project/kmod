@@ -66,42 +66,24 @@ char *strchr_replace(char *s, char c, char r)
 
 /* module-related functions                                                 */
 /* ************************************************************************ */
+/*
+ * Copy @alias into @buf and replace dashes with underscores, see underscores().
+ * The copy is truncated to PATH_MAX - 1 characters.
+ */
 int alias_normalize(const char *alias, char buf[static PATH_MAX], size_t *len)
 {
-	size_t i;
+	size_t s = strnlen(alias, PATH_MAX - 1);
+	int ret;
 
-	for (i = 0; i < PATH_MAX - 1; i++) {
-		const char c = alias[i];
-		switch (c) {
-		case '-':
-			buf[i] = '_';
-			break;
-		case ']':
-			return -EINVAL;
-		case '[':
-			while (i < PATH_MAX - 1 && alias[i] != ']' && alias[i] != '\0') {
-				buf[i] = alias[i];
-				i++;
-			}
-			if (i >= PATH_MAX - 1)
-				return -EINVAL;
+	memcpy(buf, alias, s);
+	buf[s] = '\0';
 
-			if (alias[i] != ']')
-				return -EINVAL;
+	ret = underscores(buf);
+	if (ret < 0)
+		return ret;
 
-			buf[i] = alias[i];
-			break;
-		case '\0':
-			goto finish;
-		default:
-			buf[i] = c;
-		}
-	}
-
-finish:
-	buf[i] = '\0';
 	if (len)
-		*len = i;
+		*len = s;
 
 	return 0;
 }
