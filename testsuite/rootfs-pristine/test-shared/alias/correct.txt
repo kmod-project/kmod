@@ -23,3 +23,19 @@ return  0
 len     12
 output  [az]1234[AZ]
 
+input   pci:v-d-[0-9]-sv
+return  0
+len     16
+output  pci:v_d_[0-9]_sv
+
+input   usb-[a-z]-[0-9-]
+return  0
+len     16
+output  usb_[a-z]_[0-9-]
+
+input   test]1234
+return  -22
+
+input   test[1234
+return  -22
+
