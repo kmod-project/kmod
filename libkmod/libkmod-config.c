@@ -268,7 +268,7 @@ static int kmod_config_add_softdep(struct kmod_config *config, const char *modna
 	unsigned int n_pre = 0, n_post = 0;
 	size_t modnamelen = strlen(modname) + 1;
 	size_t buflen = 0, size, size_pre, size_post;
-	bool was_space = false;
+	bool was_space = true;
 	enum { S_NONE, S_PRE, S_POST } mode = S_NONE;
 
 	DBG(config->ctx, "modname=%s\n", modname);
@@ -288,11 +288,6 @@ static int kmod_config_add_softdep(struct kmod_config *config, const char *modna
 				continue;
 			}
 			was_space = true;
-
-			if (p >= s) {
-				p = s + 1;
-				continue;
-			}
 		}
 		plen = s - p;
 
@@ -358,7 +353,7 @@ static int kmod_config_add_softdep(struct kmod_config *config, const char *modna
 	n_pre = 0;
 	n_post = 0;
 	mode = S_NONE;
-	was_space = false;
+	was_space = true;
 	for (p = s = line;; s++) {
 		size_t plen;
 
@@ -373,11 +368,6 @@ static int kmod_config_add_softdep(struct kmod_config *config, const char *modna
 				continue;
 			}
 			was_space = true;
-
-			if (p >= s) {
-				p = s + 1;
-				continue;
-			}
 		}
 		plen = s - p;
 
@@ -425,7 +415,7 @@ static int kmod_config_add_weakdep(struct kmod_config *config, const char *modna
 	unsigned int n_weak = 0;
 	size_t modnamelen = strlen(modname) + 1;
 	size_t buflen = 0, size, size_weak;
-	bool was_space = false;
+	bool was_space = true;
 
 	DBG(config->ctx, "modname=%s\n", modname);
 
@@ -444,11 +434,6 @@ static int kmod_config_add_weakdep(struct kmod_config *config, const char *modna
 				continue;
 			}
 			was_space = true;
-
-			if (p >= s) {
-				p = s + 1;
-				continue;
-			}
 		}
 		plen = s - p;
 
@@ -490,7 +475,7 @@ static int kmod_config_add_weakdep(struct kmod_config *config, const char *modna
 	/* copy strings */
 	itr = dep->name + modnamelen;
 	n_weak = 0;
-	was_space = false;
+	was_space = true;
 	for (p = s = line;; s++) {
 		size_t plen;
 
@@ -505,11 +490,6 @@ static int kmod_config_add_weakdep(struct kmod_config *config, const char *modna
 				continue;
 			}
 			was_space = true;
-
-			if (p >= s) {
-				p = s + 1;
-				continue;
-			}
 		}
 		plen = s - p;
 
