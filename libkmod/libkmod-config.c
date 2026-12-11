@@ -277,12 +277,15 @@ static const char *next_word(const char **cursor, size_t *len)
 	return p;
 }
 
+#define for_each_word(word, len, str) \
+	for (const char *_cur = (str); ((word) = next_word(&_cur, &(len))) != NULL;)
+
 static int kmod_config_add_softdep(struct kmod_config *config, const char *modname,
 				   const char *line)
 {
 	struct kmod_list *list;
 	struct kmod_softdep *dep;
-	const char *s, *p;
+	const char *p;
 	char *itr;
 	unsigned int n_pre = 0, n_post = 0;
 	size_t modnamelen = strlen(modname) + 1;
@@ -292,7 +295,7 @@ static int kmod_config_add_softdep(struct kmod_config *config, const char *modna
 	DBG(config->ctx, "modname=%s\n", modname);
 
 	/* analyze and count */
-	for (s = line; (p = next_word(&s, &plen)) != NULL;) {
+	for_each_word(p, plen, line) {
 		if (plen == strlen("pre:") && strstartswith(p, "pre:"))
 			mode = S_PRE;
 		else if (plen == strlen("post:") && strstartswith(p, "post:"))
@@ -348,7 +351,7 @@ static int kmod_config_add_softdep(struct kmod_config *config, const char *modna
 	n_pre = 0;
 	n_post = 0;
 	mode = S_NONE;
-	for (s = line; (p = next_word(&s, &plen)) != NULL;) {
+	for_each_word(p, plen, line) {
 		if (plen == strlen("pre:") && strstartswith(p, "pre:"))
 			mode = S_PRE;
 		else if (plen == strlen("post:") && strstartswith(p, "post:"))
@@ -383,7 +386,7 @@ static int kmod_config_add_weakdep(struct kmod_config *config, const char *modna
 {
 	struct kmod_list *list;
 	struct kmod_weakdep *dep;
-	const char *s, *p;
+	const char *p;
 	char *itr;
 	unsigned int n_weak = 0;
 	size_t modnamelen = strlen(modname) + 1;
@@ -392,7 +395,7 @@ static int kmod_config_add_weakdep(struct kmod_config *config, const char *modna
 	DBG(config->ctx, "modname=%s\n", modname);
 
 	/* analyze and count */
-	for (s = line; (p = next_word(&s, &plen)) != NULL;) {
+	for_each_word(p, plen, line) {
 		buflen += plen + 1;
 		if (uadd32_overflow(n_weak, 1, &n_weak)) {
 			ERR(config->ctx, "too many weakdeps for modname=%s\n", modname);
@@ -425,7 +428,7 @@ static int kmod_config_add_weakdep(struct kmod_config *config, const char *modna
 	/* copy strings */
 	itr = dep->name + modnamelen;
 	n_weak = 0;
-	for (s = line; (p = next_word(&s, &plen)) != NULL;) {
+	for_each_word(p, plen, line) {
 		dep->weak[n_weak] = itr;
 		memcpy(itr, p, plen);
 		itr[plen] = '\0';
