@@ -289,8 +289,10 @@ static int kmod_config_add_softdep(struct kmod_config *config, const char *modna
 			}
 			was_space = true;
 
-			if (p >= s)
+			if (p >= s) {
+				p = s + 1;
 				continue;
+			}
 		}
 		plen = s - p;
 
@@ -372,8 +374,10 @@ static int kmod_config_add_softdep(struct kmod_config *config, const char *modna
 			}
 			was_space = true;
 
-			if (p >= s)
+			if (p >= s) {
+				p = s + 1;
 				continue;
+			}
 		}
 		plen = s - p;
 
@@ -441,8 +445,10 @@ static int kmod_config_add_weakdep(struct kmod_config *config, const char *modna
 			}
 			was_space = true;
 
-			if (p >= s)
+			if (p >= s) {
+				p = s + 1;
 				continue;
+			}
 		}
 		plen = s - p;
 
@@ -500,8 +506,10 @@ static int kmod_config_add_weakdep(struct kmod_config *config, const char *modna
 			}
 			was_space = true;
 
-			if (p >= s)
+			if (p >= s) {
+				p = s + 1;
 				continue;
+			}
 		}
 		plen = s - p;
 

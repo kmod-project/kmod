@@ -493,6 +493,15 @@ static const struct {
 		.pre = { "mod_foo_a" },
 		.post = { "mod_foo_b", "mod_foo_c" },
 	},
+	/* two separators after the module name, see dumb-softdep3.conf */
+	{
+		.modname = "mod-foo-a",
+		.pre = { "mod_foo_b" },
+	},
+	{
+		.modname = "mod-foo-b",
+		.post = { "mod_foo_c" },
+	},
 };
 
 static int check_dependencies(const char *const *modnames,
@@ -576,6 +585,7 @@ static int test_weakdep(void)
 	static const char *const mod_name[] = {
 		"mod-loop-b",
 		"mod-weakdep",
+		"mod-loop-a",
 	};
 	struct kmod_ctx *ctx;
 	int err;

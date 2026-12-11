@@ -1,2 +1,3 @@
 mod-loop-b: mod_loop_a mod_simple mod_weakdep
 mod-weakdep: mod_simple
+mod-loop-a: mod_simple mod_weakdep
