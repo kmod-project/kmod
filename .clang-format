@@ -72,6 +72,7 @@ ForEachMacros:
   - 'kmod_list_foreach'
   - 'kmod_list_foreach_reverse'
   - 'kmod_test_foreach'
+  - 'for_each_word'
 
 # Taken from:
 #  git grep -h '^#define .*__attribute__' \
