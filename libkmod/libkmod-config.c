@@ -285,30 +285,30 @@ static int kmod_config_add_softdep(struct kmod_config *config, const char *modna
 {
 	struct kmod_list *list;
 	struct kmod_softdep *dep;
-	const char *p;
+	const char *w;
 	char *itr;
 	unsigned int n_pre = 0, n_post = 0;
 	size_t modnamelen = strlen(modname) + 1;
-	size_t buflen = 0, size, size_pre, size_post, plen;
+	size_t buflen = 0, size, size_pre, size_post, wlen;
 	enum { S_NONE, S_PRE, S_POST } mode = S_NONE;
 
 	DBG(config->ctx, "modname=%s\n", modname);
 
 	/* analyze and count */
-	for_each_word(p, plen, line) {
-		if (plen == strlen("pre:") && strstartswith(p, "pre:"))
+	for_each_word(w, wlen, line) {
+		if (wlen == strlen("pre:") && strstartswith(w, "pre:"))
 			mode = S_PRE;
-		else if (plen == strlen("post:") && strstartswith(p, "post:"))
+		else if (wlen == strlen("post:") && strstartswith(w, "post:"))
 			mode = S_POST;
 		else if (mode == S_PRE) {
-			buflen += plen + 1;
+			buflen += wlen + 1;
 			if (uadd32_overflow(n_pre, 1, &n_pre)) {
 				ERR(config->ctx, "too many pre softdeps for modname=%s\n",
 				    modname);
 				return -EINVAL;
 			}
 		} else if (mode == S_POST) {
-			buflen += plen + 1;
+			buflen += wlen + 1;
 			if (uadd32_overflow(n_post, 1, &n_post)) {
 				ERR(config->ctx,
 				    "too many post softdeps for modname=%s\n", modname);
@@ -351,22 +351,22 @@ static int kmod_config_add_softdep(struct kmod_config *config, const char *modna
 	n_pre = 0;
 	n_post = 0;
 	mode = S_NONE;
-	for_each_word(p, plen, line) {
-		if (plen == strlen("pre:") && strstartswith(p, "pre:"))
+	for_each_word(w, wlen, line) {
+		if (wlen == strlen("pre:") && strstartswith(w, "pre:"))
 			mode = S_PRE;
-		else if (plen == strlen("post:") && strstartswith(p, "post:"))
+		else if (wlen == strlen("post:") && strstartswith(w, "post:"))
 			mode = S_POST;
 		else if (mode == S_PRE) {
 			dep->pre[n_pre] = itr;
-			memcpy(itr, p, plen);
-			itr[plen] = '\0';
-			itr += plen + 1;
+			memcpy(itr, w, wlen);
+			itr[wlen] = '\0';
+			itr += wlen + 1;
 			n_pre++;
 		} else if (mode == S_POST) {
 			dep->post[n_post] = itr;
-			memcpy(itr, p, plen);
-			itr[plen] = '\0';
-			itr += plen + 1;
+			memcpy(itr, w, wlen);
+			itr[wlen] = '\0';
+			itr += wlen + 1;
 			n_post++;
 		}
 	}
@@ -386,17 +386,17 @@ static int kmod_config_add_weakdep(struct kmod_config *config, const char *modna
 {
 	struct kmod_list *list;
 	struct kmod_weakdep *dep;
-	const char *p;
+	const char *w;
 	char *itr;
 	unsigned int n_weak = 0;
 	size_t modnamelen = strlen(modname) + 1;
-	size_t buflen = 0, size, size_weak, plen;
+	size_t buflen = 0, size, size_weak, wlen;
 
 	DBG(config->ctx, "modname=%s\n", modname);
 
 	/* analyze and count */
-	for_each_word(p, plen, line) {
-		buflen += plen + 1;
+	for_each_word(w, wlen, line) {
+		buflen += wlen + 1;
 		if (uadd32_overflow(n_weak, 1, &n_weak)) {
 			ERR(config->ctx, "too many weakdeps for modname=%s\n", modname);
 			return -EINVAL;
@@ -428,11 +428,11 @@ static int kmod_config_add_weakdep(struct kmod_config *config, const char *modna
 	/* copy strings */
 	itr = dep->name + modnamelen;
 	n_weak = 0;
-	for_each_word(p, plen, line) {
+	for_each_word(w, wlen, line) {
 		dep->weak[n_weak] = itr;
-		memcpy(itr, p, plen);
-		itr[plen] = '\0';
-		itr += plen + 1;
+		memcpy(itr, w, wlen);
+		itr[wlen] = '\0';
+		itr += wlen + 1;
 		n_weak++;
 	}
 
