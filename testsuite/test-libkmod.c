@@ -499,7 +499,7 @@ static int list_contains_modnames(const char *const modnames[static MAX_NAMES],
 				  const struct kmod_list *mod_list)
 {
 	const struct kmod_list *itr;
-	bool visited[MAX_NAMES] = {};
+	bool found[MAX_NAMES] = {};
 	int mod_index;
 
 	kmod_list_foreach(itr, mod_list) {
@@ -510,7 +510,7 @@ static int list_contains_modnames(const char *const modnames[static MAX_NAMES],
 			if (!modnames[mod_index])
 				break;
 			if (streq(modname, modnames[mod_index]))
-				visited[mod_index] = true;
+				found[mod_index] = true;
 		}
 		kmod_module_unref(mod);
 	}
@@ -518,7 +518,7 @@ static int list_contains_modnames(const char *const modnames[static MAX_NAMES],
 	for (mod_index = 0; mod_index < MAX_NAMES; mod_index++) {
 		if (!modnames[mod_index])
 			break;
-		if (!visited[mod_index])
+		if (!found[mod_index])
 			return -1;
 	}
 	return 0;
