@@ -102,7 +102,7 @@ foreach input : _testsuite
     files(f'@input@.c'),
     include_directories : top_include,
     c_args : testsuite_c_args,
-    link_with : [libshared, libkmod_internal, libtestsuite],
+    link_with : [libshared, libkmod, libtestsuite],
     build_by_default : false,
   )
   test(
