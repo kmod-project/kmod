@@ -760,7 +760,7 @@ DEFINE_TEST(test_strchr_replace,
 
 static int test_underscores(void)
 {
-	static const struct teststr {
+	static const struct {
 		const char *val;
 		const char *res;
 	} teststr[] = {
@@ -787,7 +787,7 @@ DEFINE_TEST(test_underscores, .description = "check implementation of underscore
 
 static int test_path_ends_with_kmod_ext(void)
 {
-	static const struct teststr {
+	static const struct {
 		const char *val;
 		bool res;
 	} teststr[] = {
