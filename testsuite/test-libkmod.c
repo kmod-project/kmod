@@ -518,7 +518,8 @@ static int list_contains_modnames(const char *const modnames[static MAX_NAMES],
 	for (mod_index = 0; mod_index < MAX_NAMES; mod_index++) {
 		if (!modnames[mod_index])
 			break;
-		TS_ASSERT(visited[mod_index]);
+		if (!visited[mod_index])
+			return -1;
 	}
 	return 0;
 }
