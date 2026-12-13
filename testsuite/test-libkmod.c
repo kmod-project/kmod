@@ -297,7 +297,7 @@ DEFINE_TEST(
 static int test_initstate_from_name(void)
 {
 	struct kmod_ctx *ctx;
-	struct kmod_module *mod = NULL;
+	struct kmod_module *mod;
 	const char *null_config = NULL;
 	int err, r;
 
@@ -430,7 +430,7 @@ DEFINE_TEST(loaded_1,
 static int test_dependencies(void)
 {
 	struct kmod_ctx *ctx;
-	struct kmod_module *mod = NULL;
+	struct kmod_module *mod;
 	struct kmod_list *list, *l;
 	int err;
 	size_t len = 0;
@@ -535,9 +535,9 @@ static int list_contains_modnames(const char *const modnames[static MAX_NAMES],
 
 static int multi_softdep(void)
 {
-	struct kmod_ctx *ctx = NULL;
-	struct kmod_module *mod = NULL;
-	struct kmod_list *pre = NULL, *post = NULL;
+	struct kmod_ctx *ctx;
+	struct kmod_module *mod;
+	struct kmod_list *pre, *post;
 
 	const char *modname;
 	size_t mod_index;
@@ -646,9 +646,9 @@ static int test_weakdep(void)
 
 	for (size_t i = 0; i < ARRAY_SIZE(mod_name); i++) {
 		struct kmod_list *list = NULL;
-		struct kmod_module *mod = NULL;
+		struct kmod_module *mod;
 		struct kmod_list *mod_list = NULL;
-		struct kmod_list *itr = NULL;
+		struct kmod_list *itr;
 
 		printf("%s:", mod_name[i]);
 		err = kmod_module_new_from_lookup(ctx, mod_name[i], &list);
