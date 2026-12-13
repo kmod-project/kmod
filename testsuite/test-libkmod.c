@@ -471,32 +471,6 @@ DEFINE_TEST(test_dependencies,
 
 #define MAX_NAMES 3
 
-static const struct {
-	const char *modname;
-	const char *pre[MAX_NAMES];
-	const char *post[MAX_NAMES];
-} test_modules[] = {
-	{
-		.modname = "mod-softdep-a",
-		.pre = { "mod_foo_a", "mod_foo_b" },
-		.post = { "mod_foo_c" },
-	},
-	{
-		.modname = "mod-softdep-b",
-		.pre = { "mod_foo_a" },
-		.post = { "mod_foo_b", "mod_foo_c" },
-	},
-	/* two separators after the module name, see dumb-softdep3.conf */
-	{
-		.modname = "mod-foo-a",
-		.pre = { "mod_foo_b" },
-	},
-	{
-		.modname = "mod-foo-b",
-		.post = { "mod_foo_c" },
-	},
-};
-
 static int list_contains_modnames(const char *const modnames[static MAX_NAMES],
 				  const struct kmod_list *mod_list)
 {
@@ -528,6 +502,31 @@ static int list_contains_modnames(const char *const modnames[static MAX_NAMES],
 
 static int multi_softdep(void)
 {
+	static const struct {
+		const char *modname;
+		const char *pre[MAX_NAMES];
+		const char *post[MAX_NAMES];
+	} test_modules[] = {
+		{
+			.modname = "mod-softdep-a",
+			.pre = { "mod_foo_a", "mod_foo_b" },
+			.post = { "mod_foo_c" },
+		},
+		{
+			.modname = "mod-softdep-b",
+			.pre = { "mod_foo_a" },
+			.post = { "mod_foo_b", "mod_foo_c" },
+		},
+		/* two separators after the module name, see dumb-softdep3.conf */
+		{
+			.modname = "mod-foo-a",
+			.pre = { "mod_foo_b" },
+		},
+		{
+			.modname = "mod-foo-b",
+			.post = { "mod_foo_c" },
+		},
+	};
 	struct kmod_ctx *ctx;
 	struct kmod_module *mod;
 	struct kmod_list *pre, *post;
