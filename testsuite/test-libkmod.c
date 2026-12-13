@@ -505,7 +505,6 @@ static int list_contains_modnames(const char *const modnames[static MAX_NAMES],
 	kmod_list_foreach(itr, mod_list) {
 		struct kmod_module *mod = kmod_module_get_module(itr);
 		const char *modname = kmod_module_get_name(mod);
-		printf(" %s", modname);
 
 		for (mod_index = 0; mod_index < MAX_NAMES; mod_index++) {
 			if (!modnames[mod_index])
@@ -515,7 +514,6 @@ static int list_contains_modnames(const char *const modnames[static MAX_NAMES],
 		}
 		kmod_module_unref(mod);
 	}
-	printf("\n");
 
 	for (mod_index = 0; mod_index < MAX_NAMES; mod_index++) {
 		if (!modnames[mod_index])
@@ -540,7 +538,6 @@ static int multi_softdep(void)
 
 	for (mod_index = 0; mod_index < ARRAY_SIZE(test_modules); mod_index++) {
 		modname = test_modules[mod_index].modname;
-		printf("module %s:\n", modname);
 		err = kmod_module_new_from_name(ctx, modname, &mod);
 		TS_ASSERT(err == 0);
 
@@ -549,11 +546,9 @@ static int multi_softdep(void)
 		err = kmod_module_get_softdeps(mod, &pre, &post);
 		TS_ASSERT(err == 0);
 
-		printf("pre: ");
 		err = list_contains_modnames(test_modules[mod_index].pre, pre);
 		TS_ASSERT(err == 0);
 
-		printf("post: ");
 		err = list_contains_modnames(test_modules[mod_index].post, post);
 		TS_ASSERT(err == 0);
 
