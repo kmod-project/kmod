@@ -676,47 +676,6 @@ DEFINE_TEST(xfail_strbuf_shrink_to, .description = "xfail strbuf_shrink_to",
 
 /* util sub-group */
 
-static int alias_1(void)
-{
-	static const char *const aliases[] = {
-		// clang-format off
-		"test1234",
-		"test[abcfoobar]2211",
-		"bar[aaa][bbbb]sss",
-		"kmod[p.b]lib",
-		"[az]1234[AZ]",
-		// clang-format on
-	};
-
-	char buf[PATH_MAX];
-	size_t len;
-
-	for (size_t i = 0; i < ARRAY_SIZE(aliases); i++) {
-		int ret;
-
-		ret = alias_normalize(aliases[i], buf, &len);
-		printf("input   %s\n", aliases[i]);
-		printf("return  %d\n", ret);
-
-		if (ret == 0) {
-			printf("len     %zu\n", len);
-			printf("output  %s\n", buf);
-		}
-
-		printf("\n");
-	}
-
-	return 0;
-}
-DEFINE_TEST(alias_1,
-	.description = "check if alias_normalize does the right thing",
-	.config = {
-		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-shared/alias/",
-	},
-	.output = {
-		.out = TESTSUITE_ROOTFS "test-shared/alias/correct.txt",
-	});
-
 static int test_freadline_wrapped(void)
 {
 	FILE *fp = fopen("/input.txt", "re");
@@ -771,6 +730,19 @@ static int test_underscores(void)
 		{ "-aa-[bb]-cc-", "_aa_[bb]_cc_" },
 		{ "-aa-[b-b]-cc-", "_aa_[b-b]_cc_" },
 		{ "-aa-b[-]b-cc", "_aa_b[-]b_cc" },
+		{ "test1234", "test1234" },
+		{ "test[abcfoobar]2211", "test[abcfoobar]2211" },
+		{ "bar[aaa][bbbb]sss", "bar[aaa][bbbb]sss" },
+		{ "kmod[p.b]lib", "kmod[p.b]lib" },
+		{ "[az]1234[AZ]", "[az]1234[AZ]" },
+		{ "pci:v-d-[0-9]-sv", "pci:v_d_[0-9]_sv" },
+		{ "usb-[a-z]-[0-9-]", "usb_[a-z]_[0-9-]" },
+		// clang-format on
+	};
+	static const char *const invalid[] = {
+		// clang-format off
+		"test]1234",
+		"test[1234",
 		// clang-format on
 	};
 
@@ -779,6 +751,12 @@ static int test_underscores(void)
 		TS_ASSERT(val != NULL);
 		TS_ASSERT(!underscores(val));
 		TS_ASSERT(streq(val, teststr[i].res));
+	}
+
+	for (size_t i = 0; i < ARRAY_SIZE(invalid); i++) {
+		_cleanup_free_ char *val = strdup(invalid[i]);
+		TS_ASSERT(val != NULL);
+		TS_ASSERT(underscores(val) == -EINVAL);
 	}
 
 	return 0;

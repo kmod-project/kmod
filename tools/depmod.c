@@ -2235,15 +2235,20 @@ static int output_aliases_bin(struct depmod *depmod, FILE *out)
 
 		for (size_t j = 0; j < values->count; j++) {
 			const char *value = values->array[j];
-			char buf[PATH_MAX];
-			const char *alias;
+			size_t len = strlen(value);
+			char alias[PATH_MAX];
 			int duplicate;
 
-			if (alias_normalize(value, buf, NULL) < 0) {
+			if (len >= sizeof(alias)) {
+				WRN("Alias too long: %s\n", value);
+				continue;
+			}
+
+			memcpy(alias, value, len + 1);
+			if (underscores(alias) < 0) {
 				WRN("Unmatched bracket in %s\n", value);
 				continue;
 			}
-			alias = buf;
 
 			duplicate = index_insert(idx, alias, mod->modname, mod->idx);
 			if (duplicate && depmod->cfg->warn_dups)
@@ -2456,7 +2461,6 @@ static int output_builtin_alias_bin(struct depmod *depmod, FILE *out)
 
 	/* format: modname.key=value\0 */
 	while (!feof(in) && !ferror(in)) {
-		char alias[PATH_MAX];
 		char modname[PATH_MAX];
 		char value[PATH_MAX];
 		size_t len;
@@ -2478,13 +2482,12 @@ static int output_builtin_alias_bin(struct depmod *depmod, FILE *out)
 		if (!len)
 			continue;
 
-		alias[0] = '\0';
-		if (alias_normalize(value, alias, NULL) < 0) {
+		if (underscores(value) < 0) {
 			WRN("Unmatched bracket in %s\n", value);
 			continue;
 		}
 
-		index_insert(idx, alias, modname, 0);
+		index_insert(idx, value, modname, 0);
 	}
 
 	if (ferror(in)) {

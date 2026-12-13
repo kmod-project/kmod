@@ -444,6 +444,7 @@ KMOD_EXPORT int kmod_module_new_from_lookup(struct kmod_ctx *ctx, const char *gi
 		kmod_lookup_alias_from_kernel_builtin_file,
 	};
 	char alias[PATH_MAX];
+	size_t len;
 	int err;
 
 	if (ctx == NULL || given_alias == NULL)
@@ -454,7 +455,14 @@ KMOD_EXPORT int kmod_module_new_from_lookup(struct kmod_ctx *ctx, const char *gi
 		return -ENOSYS;
 	}
 
-	if (alias_normalize(given_alias, alias, NULL) < 0) {
+	len = strlen(given_alias);
+	if (len >= sizeof(alias)) {
+		DBG(ctx, "alias too long: %s\n", given_alias);
+		return -EINVAL;
+	}
+
+	memcpy(alias, given_alias, len + 1);
+	if (underscores(alias) < 0) {
 		DBG(ctx, "invalid alias: %s\n", given_alias);
 		return -EINVAL;
 	}
