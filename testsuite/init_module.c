@@ -30,8 +30,7 @@
 #include <shared/util.h>
 #include <shared/strbuf.h>
 
-/* kmod_elf_get_section() is not exported, we need the private header */
-#include <libkmod/libkmod-internal.h>
+#include <libkmod/libkmod-elf.c>
 
 #include "testsuite.h"
 #include "stripped-module.h"

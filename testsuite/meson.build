@@ -52,7 +52,7 @@ foreach mod : _test_override_mods
     include_directories : top_include,
     c_args : f'-DABS_TOP_BUILDDIR="@project_build_root@"',
     dependencies : libdl,
-    link_with : [libshared, libkmod_internal],
+    link_with : libshared,
     gnu_symbol_visibility : 'hidden',
     name_prefix : '',
     build_rpath : '',
