@@ -248,28 +248,25 @@ DEFINE_TEST(from_name,
 
 static int from_alias(void)
 {
-	static const char *const modnames[] = {
-		"ext4.*",
-	};
+	static const struct {
+		const char *alias;
+		const char *modnames[MAX_NAMES];
+	} modules[] = { { .alias = "ext4.*", .modnames = { "ext4" } } };
 	struct kmod_ctx *ctx;
 	int err;
 
 	ctx = kmod_new(NULL, NULL);
 	TS_ASSERT(ctx != NULL);
 
-	for (size_t i = 0; i < ARRAY_SIZE(modnames); i++) {
-		struct kmod_list *l, *list = NULL;
+	for (size_t i = 0; i < ARRAY_SIZE(modules); i++) {
+		struct kmod_list *list = NULL;
 
-		err = kmod_module_new_from_lookup(ctx, modnames[i], &list);
+		err = kmod_module_new_from_lookup(ctx, modules[i].alias, &list);
 		TS_ASSERT(err == 0);
 
-		kmod_list_foreach(l, list) {
-			struct kmod_module *m;
-			m = kmod_module_get_module(l);
+		err = list_contains_modnames(modules[i].modnames, list);
+		TS_ASSERT(err == 0);
 
-			printf("modname: %s\n", kmod_module_get_name(m));
-			kmod_module_unref(m);
-		}
 		kmod_module_unref_list(list);
 	}
 
@@ -281,9 +278,6 @@ DEFINE_TEST(from_alias,
 	.description = "check if aliases are parsed correctly",
 	.config = {
 		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/new-from-alias/",
-	},
-	.output = {
-		.out = TESTSUITE_ROOTFS "test-libkmod/new-from-alias/correct.txt",
 	});
 
 static int test_initstate_from_lookup(void)
@@ -537,9 +531,18 @@ DEFINE_TEST(multi_softdep, .description = "check if multiple softdep is supporte
 
 static int test_weakdep(void)
 {
-	static const char *const mod_name[] = {
-		"mod-loop-b",
-		"mod-weakdep",
+	static const struct {
+		const char *name;
+		const char *deps[MAX_NAMES];
+	} modules[] = {
+		{
+			.name = "mod-loop-b",
+			.deps = { "mod_loop_a", "mod_simple", "mod_weakdep" },
+		},
+		{
+			.name = "mod-weakdep",
+			.deps = { "mod_simple" },
+		},
 	};
 	struct kmod_ctx *ctx;
 	int err;
@@ -547,14 +550,12 @@ static int test_weakdep(void)
 	ctx = kmod_new(NULL, NULL);
 	TS_ASSERT(ctx != NULL);
 
-	for (size_t i = 0; i < ARRAY_SIZE(mod_name); i++) {
+	for (size_t i = 0; i < ARRAY_SIZE(modules); i++) {
 		struct kmod_list *list = NULL;
 		struct kmod_module *mod;
 		struct kmod_list *mod_list = NULL;
-		struct kmod_list *itr;
 
-		printf("%s:", mod_name[i]);
-		err = kmod_module_new_from_lookup(ctx, mod_name[i], &list);
+		err = kmod_module_new_from_lookup(ctx, modules[i].name, &list);
 		TS_ASSERT(list != NULL && err == 0);
 
 		mod = kmod_module_get_module(list);
@@ -562,14 +563,8 @@ static int test_weakdep(void)
 		err = kmod_module_get_weakdeps(mod, &mod_list);
 		TS_ASSERT(err == 0);
 
-		kmod_list_foreach(itr, mod_list) {
-			struct kmod_module *weakdep_mod = kmod_module_get_module(itr);
-			const char *weakdep_name = kmod_module_get_name(weakdep_mod);
-
-			printf(" %s", weakdep_name);
-			kmod_module_unref(weakdep_mod);
-		}
-		printf("\n");
+		err = list_contains_modnames(modules[i].deps, mod_list);
+		TS_ASSERT(err == 0);
 
 		kmod_module_unref_list(mod_list);
 		kmod_module_unref(mod);
@@ -586,9 +581,6 @@ DEFINE_TEST(test_weakdep,
 		[TC_UNAME_R] = "4.4.4",
 		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/weakdep",
 		[TC_INIT_MODULE_RETCODES] = "",
-	},
-	.output = {
-		.out = TESTSUITE_ROOTFS "test-libkmod/weakdep/correct.txt",
 	});
 
 TESTSUITE_MAIN();
