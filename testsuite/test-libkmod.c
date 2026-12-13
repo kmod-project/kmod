@@ -352,12 +352,12 @@ DEFINE_TEST(test_initstate_from_name,
 static int blacklist_1(void)
 {
 	struct kmod_ctx *ctx;
-	struct kmod_list *list = NULL, *l, *filtered;
+	struct kmod_list *list = NULL, *filtered;
 	struct kmod_module *mod;
 	int err;
-	size_t len = 0;
 
 	static const char *const names[] = { "pcspkr", "pcspkr2", "floppy", "ext4" };
+	static const char *const deps[MAX_NAMES] = { "pcspkr2", "ext4" };
 
 	ctx = kmod_new(NULL, NULL);
 	TS_ASSERT(ctx != NULL);
@@ -372,16 +372,8 @@ static int blacklist_1(void)
 	TS_ASSERT(err == 0);
 	TS_ASSERT(filtered != NULL);
 
-	kmod_list_foreach(l, filtered) {
-		const char *modname;
-		mod = kmod_module_get_module(l);
-		modname = kmod_module_get_name(mod);
-		TS_ASSERT(!streq("pcspkr", modname) && !streq("floppy", modname));
-		len++;
-		kmod_module_unref(mod);
-	}
-
-	TS_ASSERT(len == 2);
+	err = list_contains_modnames(deps, filtered);
+	TS_ASSERT(err == 0);
 
 	kmod_module_unref_list(filtered);
 	kmod_module_unref_list(list);
@@ -453,12 +445,12 @@ DEFINE_TEST(loaded_1,
 
 static int test_dependencies(void)
 {
+	static const char *const deps[MAX_NAMES] = { "mod_foo_a", "mod_foo_b",
+						     "mod_foo_c" };
 	struct kmod_ctx *ctx;
 	struct kmod_module *mod;
-	struct kmod_list *list, *l;
+	struct kmod_list *list;
 	int err;
-	size_t len = 0;
-	int fooa = 0, foob = 0, fooc = 0;
 
 	ctx = kmod_new(NULL, NULL);
 	TS_ASSERT(ctx != NULL);
@@ -468,24 +460,8 @@ static int test_dependencies(void)
 
 	list = kmod_module_get_dependencies(mod);
 
-	kmod_list_foreach(l, list) {
-		struct kmod_module *m = kmod_module_get_module(l);
-		const char *name = kmod_module_get_name(m);
-
-		if (streq(name, "mod_foo_a"))
-			fooa = 1;
-		if (streq(name, "mod_foo_b"))
-			foob = 1;
-		else if (streq(name, "mod_foo_c"))
-			fooc = 1;
-
-		fprintf(stderr, "name=%s", name);
-		kmod_module_unref(m);
-		len++;
-	}
-
-	/* fooa, foob, fooc */
-	TS_ASSERT(len == 3 && fooa && foob && fooc);
+	err = list_contains_modnames(deps, list);
+	TS_ASSERT(err == 0);
 
 	kmod_module_unref_list(list);
 	kmod_module_unref(mod);
