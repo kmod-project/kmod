@@ -476,12 +476,12 @@ DEFINE_TEST(test_dependencies,
 		    [TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/dependencies/",
 	    });
 
-#define MAX_SOFTDEP_N 3
+#define MAX_NAMES 3
 
 static const struct {
 	const char *modname;
-	const char *pre[MAX_SOFTDEP_N];
-	const char *post[MAX_SOFTDEP_N];
+	const char *pre[MAX_NAMES];
+	const char *post[MAX_NAMES];
 } test_modules[] = {
 	{
 		.modname = "mod-softdep-a",
@@ -504,29 +504,29 @@ static const struct {
 	},
 };
 
-static int check_dependencies(const char *const *modnames,
-			      const struct kmod_list *mod_list)
+static int list_contains_modnames(const char *const modnames[static MAX_NAMES],
+				  const struct kmod_list *mod_list)
 {
 	const struct kmod_list *itr;
-	bool visited[MAX_SOFTDEP_N] = {};
+	bool visited[MAX_NAMES] = {};
 	int mod_index;
 
 	kmod_list_foreach(itr, mod_list) {
-		struct kmod_module *softdep_mod = kmod_module_get_module(itr);
-		const char *softdep_name = kmod_module_get_name(softdep_mod);
-		printf(" %s", softdep_name);
+		struct kmod_module *mod = kmod_module_get_module(itr);
+		const char *modname = kmod_module_get_name(mod);
+		printf(" %s", modname);
 
-		for (mod_index = 0; mod_index < MAX_SOFTDEP_N; mod_index++) {
+		for (mod_index = 0; mod_index < MAX_NAMES; mod_index++) {
 			if (!modnames[mod_index])
 				break;
-			if (streq(softdep_name, modnames[mod_index]))
+			if (streq(modname, modnames[mod_index]))
 				visited[mod_index] = true;
 		}
-		kmod_module_unref(softdep_mod);
+		kmod_module_unref(mod);
 	}
 	printf("\n");
 
-	for (mod_index = 0; mod_index < MAX_SOFTDEP_N; mod_index++) {
+	for (mod_index = 0; mod_index < MAX_NAMES; mod_index++) {
 		if (!modnames[mod_index])
 			break;
 		TS_ASSERT(visited[mod_index]);
@@ -559,11 +559,11 @@ static int multi_softdep(void)
 		TS_ASSERT(err == 0);
 
 		printf("pre: ");
-		err = check_dependencies(test_modules[mod_index].pre, pre);
+		err = list_contains_modnames(test_modules[mod_index].pre, pre);
 		TS_ASSERT(err == 0);
 
 		printf("post: ");
-		err = check_dependencies(test_modules[mod_index].post, post);
+		err = list_contains_modnames(test_modules[mod_index].post, post);
 		TS_ASSERT(err == 0);
 
 		kmod_module_unref_list(pre);
