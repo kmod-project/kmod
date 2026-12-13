@@ -209,14 +209,15 @@ DEFINE_TEST(test_remove2,
 
 static int from_name(void)
 {
-	static const char *const modnames[] = {
-		// clang-format off
-		"ext4",
-		"balbalbalbbalbalbalbalbalbalbal",
-		"snd-hda-intel",
-		"snd-timer",
-		"iTCO_wdt",
-		// clang-format on
+	static const struct {
+		const char *val;
+		const char *res;
+	} modnames[] = {
+		{ .val = "ext4", .res = "ext4" },
+		{ .val = "balbalbalbbalbalbalbalbal", .res = "balbalbalbbalbalbalbalbal" },
+		{ .val = "snd-hda-intel", .res = "snd_hda_intel" },
+		{ .val = "snd-timer", .res = "snd_timer" },
+		{ .val = "iTCO_wdt", .res = "iTCO_wdt" },
 	};
 	struct kmod_ctx *ctx;
 	struct kmod_module *mod;
@@ -226,10 +227,10 @@ static int from_name(void)
 	TS_ASSERT(ctx != NULL);
 
 	for (size_t i = 0; i < ARRAY_SIZE(modnames); i++) {
-		err = kmod_module_new_from_name(ctx, modnames[i], &mod);
+		err = kmod_module_new_from_name(ctx, modnames[i].val, &mod);
 		TS_ASSERT(err == 0);
 
-		printf("modname: %s\n", kmod_module_get_name(mod));
+		TS_ASSERT(streq(kmod_module_get_name(mod), modnames[i].res));
 		kmod_module_unref(mod);
 	}
 
@@ -241,9 +242,6 @@ DEFINE_TEST(from_name,
 	.description = "check if module names are parsed correctly",
 	.config = {
 		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/new-from-name/",
-	},
-	.output = {
-		.out = TESTSUITE_ROOTFS "test-libkmod/new-from-name/correct.txt",
 	});
 
 static int from_alias(void)
