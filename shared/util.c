@@ -186,7 +186,7 @@ bool path_ends_with_kmod_ext(const char *path, size_t len)
 
 /* read-like and fread-like functions                                       */
 /* ************************************************************************ */
-ssize_t pread_str_safe(int fd, char *buf, size_t buflen, off_t off)
+ssize_t pread_str_safe(int fd, char *buf, size_t buflen)
 {
 	size_t todo = buflen - 1;
 	size_t done = 0;
@@ -194,7 +194,7 @@ ssize_t pread_str_safe(int fd, char *buf, size_t buflen, off_t off)
 	assert_cc(EAGAIN == EWOULDBLOCK);
 
 	do {
-		ssize_t r = pread(fd, buf + done, todo, off + done);
+		ssize_t r = pread(fd, buf + done, todo, done);
 
 		if (r == 0)
 			break;
