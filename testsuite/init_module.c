@@ -28,6 +28,7 @@
 #include <sys/utsname.h>
 
 #include <shared/util.h>
+#include <shared/strbuf.h>
 
 /* kmod_elf_get_section() is not exported, we need the private header */
 #include <libkmod/libkmod-internal.h>
@@ -137,20 +138,27 @@ finish:
 	return r;
 }
 
+static int sysfs_directory(struct strbuf *buf, const char *modname)
+{
+	if (!strbuf_pushchars(buf, "/sys/module/") || !strbuf_pushchars(buf, modname))
+		return -ENOMEM;
+	return 0;
+}
+
 static int create_sysfs_files(const char *modname)
 {
-	char buf[PATH_MAX];
-	const char *sysfsmod = "/sys/module/";
-	int len = strlen(sysfsmod);
+	DECLARE_STRBUF_WITH_STACK(buf, PATH_MAX);
+	int ret;
 
-	memcpy(buf, sysfsmod, len);
-	strcpy(buf + len, modname);
-	len += strlen(modname);
+	ret = sysfs_directory(&buf, modname);
+	if (ret < 0)
+		return ret;
 
-	assert(mkdir_p(buf, len, 0755) >= 0);
+	assert(mkdir_p(strbuf_str(&buf), strbuf_used(&buf), 0755) >= 0);
 
-	strcpy(buf + len, "/initstate");
-	return write_one_line_file(buf, "live\n");
+	if (!strbuf_pushchars(&buf, "/initstate"))
+		return -ENOMEM;
+	return write_one_line_file(strbuf_str(&buf), "live\n");
 }
 
 static struct mod *find_module(struct mod *_modules, const char *modname)
