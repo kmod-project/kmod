@@ -228,6 +228,32 @@ static off_t get_module_name_offset(void *mem)
 					     MODULE_NAME_OFFSET_32;
 }
 
+static int get_modname(void *mem, unsigned long len, const char **modname)
+{
+	struct kmod_elf *elf;
+	const void *buf;
+	uint64_t off;
+	uint64_t bufsize;
+	int err;
+	off_t offset;
+
+	err = kmod_elf_new(mem, len, &elf);
+	if (err < 0)
+		return err;
+
+	err = kmod_elf_get_section(elf, ".gnu.linkonce.this_module", &off, &bufsize);
+	if (err < 0)
+		return err;
+
+	buf = (const char *)mem + off;
+	kmod_elf_unref(elf);
+
+	offset = get_module_name_offset(mem);
+
+	*modname = (char *)buf + offset;
+	return 0;
+}
+
 TS_EXPORT long init_module(void *mem, unsigned long len, const char *args);
 
 /*
@@ -243,13 +269,8 @@ TS_EXPORT long init_module(void *mem, unsigned long len, const char *args);
 long init_module(void *mem, unsigned long len, _maybe_unused_ const char *args)
 {
 	const char *modname;
-	struct kmod_elf *elf;
 	struct mod *mod;
-	const void *buf;
-	uint64_t off;
-	uint64_t bufsize;
 	int err;
-	off_t offset;
 
 	init_retcodes();
 
@@ -258,22 +279,12 @@ long init_module(void *mem, unsigned long len, _maybe_unused_ const char *args)
 		return -1;
 	}
 
-	err = kmod_elf_new(mem, len, &elf);
+	err = get_modname(mem, len, &modname);
 	if (err < 0) {
 		errno = -err;
 		return -1;
 	}
 
-	err = kmod_elf_get_section(elf, ".gnu.linkonce.this_module", &off, &bufsize);
-	buf = (const char *)mem + off;
-	kmod_elf_unref(elf);
-
-	if (err < 0)
-		return -1;
-
-	offset = get_module_name_offset(mem);
-
-	modname = (char *)buf + offset;
 	mod = find_module(modules, modname);
 	if (mod != NULL) {
 		errno = mod->errcode;
