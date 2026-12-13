@@ -764,14 +764,12 @@ static int test_underscores(void)
 		const char *val;
 		const char *res;
 	} teststr[] = {
-		// clang-format off
-		{ "aa-bb-cc_", "aa_bb_cc_" },
-		{ "-aa-bb-cc-", "_aa_bb_cc_" },
-		{ "-aa[-bb-]cc-", "_aa[-bb-]cc_" },
-		{ "-aa-[bb]-cc-", "_aa_[bb]_cc_" },
-		{ "-aa-[b-b]-cc-", "_aa_[b-b]_cc_" },
-		{ "-aa-b[-]b-cc", "_aa_b[-]b_cc" },
-		// clang-format on
+		{ .val = "aa-bb-cc_", .res = "aa_bb_cc_" },
+		{ .val = "-aa-bb-cc-", .res = "_aa_bb_cc_" },
+		{ .val = "-aa[-bb-]cc-", .res = "_aa[-bb-]cc_" },
+		{ .val = "-aa-[bb]-cc-", .res = "_aa_[bb]_cc_" },
+		{ .val = "-aa-[b-b]-cc-", .res = "_aa_[b-b]_cc_" },
+		{ .val = "-aa-b[-]b-cc", .res = "_aa_b[-]b_cc" },
 	};
 
 	for (size_t i = 0; i < ARRAY_SIZE(teststr); i++) {
@@ -791,22 +789,20 @@ static int test_path_ends_with_kmod_ext(void)
 		const char *val;
 		bool res;
 	} teststr[] = {
-		// clang-format off
-		{ "/bla.ko", true },
+		{ .val = "/bla.ko", .res = true },
 #if ENABLE_ZLIB
-		{ "/bla.ko.gz", true },
+		{ .val = "/bla.ko.gz", .res = true },
 #endif
 #if ENABLE_XZ
-		{ "/bla.ko.xz", true },
+		{ .val = "/bla.ko.xz", .res = true },
 #endif
 #if ENABLE_ZSTD
-		{ "/bla.ko.zst", true },
+		{ .val = "/bla.ko.zst", .res = true },
 #endif
-		{ "/bla.ko.x", false },
-		{ "/bla.ko.", false },
-		{ "/bla.koz", false },
-		{ "/b", false },
-		// clang-format on
+		{ .val = "/bla.ko.x" },
+		{ .val = "/bla.ko." },
+		{ .val = "/bla.koz" },
+		{ .val = "/b" },
 	};
 
 	for (size_t i = 0; i < ARRAY_SIZE(teststr); i++) {
