@@ -31,6 +31,37 @@
 
 static const char *null_config;
 
+#define MAX_NAMES 3
+
+static int list_contains_modnames(const char *const *modnames,
+				  const struct kmod_list *mod_list)
+{
+	const struct kmod_list *itr;
+	bool found[MAX_NAMES] = {};
+	int mod_index;
+
+	kmod_list_foreach(itr, mod_list) {
+		struct kmod_module *mod = kmod_module_get_module(itr);
+		const char *modname = kmod_module_get_name(mod);
+
+		for (mod_index = 0; mod_index < MAX_NAMES; mod_index++) {
+			if (!modnames[mod_index])
+				break;
+			if (streq(modname, modnames[mod_index]))
+				found[mod_index] = true;
+		}
+		kmod_module_unref(mod);
+	}
+
+	for (mod_index = 0; mod_index < MAX_NAMES; mod_index++) {
+		if (!modnames[mod_index])
+			break;
+		if (!found[mod_index])
+			return -1;
+	}
+	return 0;
+}
+
 static int test_load_resources(void)
 {
 	struct kmod_ctx *ctx;
@@ -468,37 +499,6 @@ DEFINE_TEST(test_dependencies,
 		    [TC_UNAME_R] = TEST_UNAME,
 		    [TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/dependencies/",
 	    });
-
-#define MAX_NAMES 3
-
-static int list_contains_modnames(const char *const modnames[static MAX_NAMES],
-				  const struct kmod_list *mod_list)
-{
-	const struct kmod_list *itr;
-	bool found[MAX_NAMES] = {};
-	int mod_index;
-
-	kmod_list_foreach(itr, mod_list) {
-		struct kmod_module *mod = kmod_module_get_module(itr);
-		const char *modname = kmod_module_get_name(mod);
-
-		for (mod_index = 0; mod_index < MAX_NAMES; mod_index++) {
-			if (!modnames[mod_index])
-				break;
-			if (streq(modname, modnames[mod_index]))
-				found[mod_index] = true;
-		}
-		kmod_module_unref(mod);
-	}
-
-	for (mod_index = 0; mod_index < MAX_NAMES; mod_index++) {
-		if (!modnames[mod_index])
-			break;
-		if (!found[mod_index])
-			return -1;
-	}
-	return 0;
-}
 
 static int multi_softdep(void)
 {
