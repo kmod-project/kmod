@@ -45,7 +45,6 @@ struct mod {
 
 static struct mod *modules;
 static bool need_init = true;
-static struct kmod_ctx *ctx;
 
 static void parse_retcodes(struct mod **_modules, const char *s)
 {
@@ -187,30 +186,39 @@ static void init_retcodes(void)
 			S_TC_INIT_MODULE_RETCODES);
 	}
 
-	ctx = kmod_new(NULL, NULL);
-
 	parse_retcodes(&modules, s);
 }
 
-static inline bool module_is_inkernel(const char *modname)
+static inline bool module_is_live(const char *modname)
 {
-	struct kmod_module *mod;
-	int state;
-	bool ret;
+	DECLARE_STRBUF_WITH_STACK(buf, PATH_MAX);
+	char read_buf[32];
+	int fd, ret;
 
-	if (kmod_module_new_from_name(ctx, modname, &mod) < 0)
+	/*
+	 * The initstate file will be missing for built-in modules, although then the
+	 * directory should exist.
+	 */
+
+	ret = sysfs_directory(&buf, modname);
+	if (ret < 0)
 		return false;
 
-	state = kmod_module_get_initstate(mod);
+	if (!strbuf_pushchars(&buf, "/initstate"))
+		return false;
 
-	if (state == KMOD_MODULE_LIVE || state == KMOD_MODULE_BUILTIN)
-		ret = true;
-	else
-		ret = false;
+	fd = open(strbuf_str(&buf), O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return false;
 
-	kmod_module_unref(mod);
+	ret = read_str_safe(fd, read_buf, sizeof(read_buf));
+	close(fd);
+	if (ret < 0) {
+		fprintf(stderr, "failed to read initstate file\n");
+		return false;
+	}
 
-	return ret;
+	return streq(read_buf, "live\n");
 }
 
 static uint8_t elf_identify(void *mem)
@@ -275,7 +283,7 @@ long init_module(void *mem, unsigned long len, _maybe_unused_ const char *args)
 	if (mod != NULL) {
 		errno = mod->errcode;
 		err = mod->ret;
-	} else if (module_is_inkernel(modname)) {
+	} else if (module_is_live(modname)) {
 		err = -1;
 		errno = EEXIST;
 	} else
@@ -398,7 +406,4 @@ void free_resources(void)
 		free(modules);
 		modules = mod;
 	}
-
-	if (ctx)
-		kmod_unref(ctx);
 }
