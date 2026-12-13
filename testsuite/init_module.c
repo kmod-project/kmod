@@ -220,10 +220,11 @@ static inline bool module_is_inkernel(const char *modname)
 	return streq(read_buf, "live\n");
 }
 
-static uint8_t elf_identify(void *mem)
+/* We need to open both 32 and 64 bits module - hack! */
+static off_t get_module_name_offset(void *mem)
 {
 	uint8_t *p = mem;
-	return p[EI_CLASS];
+	return (p[EI_CLASS] == ELFCLASS64) ? MODULE_NAME_OFFSET_64 : MODULE_NAME_OFFSET_32;
 }
 
 TS_EXPORT long init_module(void *mem, unsigned long len, const char *args);
@@ -247,7 +248,6 @@ long init_module(void *mem, unsigned long len, _maybe_unused_ const char *args)
 	uint64_t off;
 	uint64_t bufsize;
 	int err;
-	uint8_t class;
 	off_t offset;
 
 	init_retcodes();
@@ -270,12 +270,7 @@ long init_module(void *mem, unsigned long len, _maybe_unused_ const char *args)
 	if (err < 0)
 		return -1;
 
-	/* We need to open both 32 and 64 bits module - hack! */
-	class = elf_identify(mem);
-	if (class == ELFCLASS64)
-		offset = MODULE_NAME_OFFSET_64;
-	else
-		offset = MODULE_NAME_OFFSET_32;
+	offset = get_module_name_offset(mem);
 
 	modname = (char *)buf + offset;
 	mod = find_module(modules, modname);
