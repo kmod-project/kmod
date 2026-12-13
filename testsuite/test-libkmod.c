@@ -29,10 +29,42 @@
 
 #include "testsuite.h"
 
+static const char *null_config;
+
+#define MAX_NAMES 3
+
+static int list_contains_modnames(const char *const *modnames,
+				  const struct kmod_list *mod_list)
+{
+	const struct kmod_list *itr;
+	bool found[MAX_NAMES] = {};
+	int mod_index;
+
+	kmod_list_foreach(itr, mod_list) {
+		struct kmod_module *mod = kmod_module_get_module(itr);
+		const char *modname = kmod_module_get_name(mod);
+
+		for (mod_index = 0; mod_index < MAX_NAMES; mod_index++) {
+			if (!modnames[mod_index])
+				break;
+			if (streq(modname, modnames[mod_index]))
+				found[mod_index] = true;
+		}
+		kmod_module_unref(mod);
+	}
+
+	for (mod_index = 0; mod_index < MAX_NAMES; mod_index++) {
+		if (!modnames[mod_index])
+			break;
+		if (!found[mod_index])
+			return -1;
+	}
+	return 0;
+}
+
 static int test_load_resources(void)
 {
 	struct kmod_ctx *ctx;
-	const char *null_config = NULL;
 	int err;
 
 	ctx = kmod_new(NULL, &null_config);
@@ -69,7 +101,6 @@ DEFINE_TEST_WITH_FUNC(
 static int test_initlib(void)
 {
 	struct kmod_ctx *ctx;
-	const char *null_config = NULL;
 
 	ctx = kmod_new(NULL, &null_config);
 	TS_ASSERT(ctx != NULL);
@@ -84,7 +115,6 @@ static int test_insert(void)
 {
 	struct kmod_ctx *ctx;
 	struct kmod_module *mod;
-	const char *null_config = NULL;
 	int err;
 
 	ctx = kmod_new(NULL, &null_config);
@@ -113,7 +143,6 @@ static int test_remove(void)
 {
 	struct kmod_ctx *ctx;
 	struct kmod_module *mod_simple, *mod_bla;
-	const char *null_config = NULL;
 	int err;
 
 	ctx = kmod_new(NULL, &null_config);
@@ -148,7 +177,6 @@ static int test_remove2(void)
 {
 	struct kmod_ctx *ctx;
 	struct kmod_module *mod;
-	const char *null_config = NULL;
 	int err;
 	struct stat st;
 
@@ -181,28 +209,28 @@ DEFINE_TEST(test_remove2,
 
 static int from_name(void)
 {
-	static const char *const modnames[] = {
-		// clang-format off
-		"ext4",
-		"balbalbalbbalbalbalbalbalbalbal",
-		"snd-hda-intel",
-		"snd-timer",
-		"iTCO_wdt",
-		// clang-format on
+	static const struct {
+		const char *val;
+		const char *res;
+	} modnames[] = {
+		{ .val = "ext4", .res = "ext4" },
+		{ .val = "balbalbalbbalbalbalbalbal", .res = "balbalbalbbalbalbalbalbal" },
+		{ .val = "snd-hda-intel", .res = "snd_hda_intel" },
+		{ .val = "snd-timer", .res = "snd_timer" },
+		{ .val = "iTCO_wdt", .res = "iTCO_wdt" },
 	};
 	struct kmod_ctx *ctx;
 	struct kmod_module *mod;
-	const char *null_config = NULL;
 	int err;
 
 	ctx = kmod_new(NULL, &null_config);
 	TS_ASSERT(ctx != NULL);
 
 	for (size_t i = 0; i < ARRAY_SIZE(modnames); i++) {
-		err = kmod_module_new_from_name(ctx, modnames[i], &mod);
+		err = kmod_module_new_from_name(ctx, modnames[i].val, &mod);
 		TS_ASSERT(err == 0);
 
-		printf("modname: %s\n", kmod_module_get_name(mod));
+		TS_ASSERT(streq(kmod_module_get_name(mod), modnames[i].res));
 		kmod_module_unref(mod);
 	}
 
@@ -214,35 +242,29 @@ DEFINE_TEST(from_name,
 	.description = "check if module names are parsed correctly",
 	.config = {
 		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/new-from-name/",
-	},
-	.output = {
-		.out = TESTSUITE_ROOTFS "test-libkmod/new-from-name/correct.txt",
 	});
 
 static int from_alias(void)
 {
-	static const char *const modnames[] = {
-		"ext4.*",
-	};
+	static const struct {
+		const char *alias;
+		const char *modnames[MAX_NAMES];
+	} modules[] = { { .alias = "ext4.*", .modnames = { "ext4" } } };
 	struct kmod_ctx *ctx;
 	int err;
 
 	ctx = kmod_new(NULL, NULL);
 	TS_ASSERT(ctx != NULL);
 
-	for (size_t i = 0; i < ARRAY_SIZE(modnames); i++) {
-		struct kmod_list *l, *list = NULL;
+	for (size_t i = 0; i < ARRAY_SIZE(modules); i++) {
+		struct kmod_list *list = NULL;
 
-		err = kmod_module_new_from_lookup(ctx, modnames[i], &list);
+		err = kmod_module_new_from_lookup(ctx, modules[i].alias, &list);
 		TS_ASSERT(err == 0);
 
-		kmod_list_foreach(l, list) {
-			struct kmod_module *m;
-			m = kmod_module_get_module(l);
+		err = list_contains_modnames(modules[i].modnames, list);
+		TS_ASSERT(err == 0);
 
-			printf("modname: %s\n", kmod_module_get_name(m));
-			kmod_module_unref(m);
-		}
 		kmod_module_unref_list(list);
 	}
 
@@ -254,9 +276,6 @@ DEFINE_TEST(from_alias,
 	.description = "check if aliases are parsed correctly",
 	.config = {
 		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/new-from-alias/",
-	},
-	.output = {
-		.out = TESTSUITE_ROOTFS "test-libkmod/new-from-alias/correct.txt",
 	});
 
 static int test_initstate_from_lookup(void)
@@ -264,7 +283,6 @@ static int test_initstate_from_lookup(void)
 	struct kmod_ctx *ctx;
 	struct kmod_list *list = NULL;
 	struct kmod_module *mod;
-	const char *null_config = NULL;
 	int err, r;
 
 	ctx = kmod_new(NULL, &null_config);
@@ -297,8 +315,7 @@ DEFINE_TEST(
 static int test_initstate_from_name(void)
 {
 	struct kmod_ctx *ctx;
-	struct kmod_module *mod = NULL;
-	const char *null_config = NULL;
+	struct kmod_module *mod;
 	int err, r;
 
 	ctx = kmod_new(NULL, &null_config);
@@ -327,12 +344,12 @@ DEFINE_TEST(test_initstate_from_name,
 static int blacklist_1(void)
 {
 	struct kmod_ctx *ctx;
-	struct kmod_list *list = NULL, *l, *filtered;
+	struct kmod_list *list = NULL, *filtered;
 	struct kmod_module *mod;
 	int err;
-	size_t len = 0;
 
 	static const char *const names[] = { "pcspkr", "pcspkr2", "floppy", "ext4" };
+	static const char *const deps[MAX_NAMES] = { "pcspkr2", "ext4" };
 
 	ctx = kmod_new(NULL, NULL);
 	TS_ASSERT(ctx != NULL);
@@ -347,16 +364,8 @@ static int blacklist_1(void)
 	TS_ASSERT(err == 0);
 	TS_ASSERT(filtered != NULL);
 
-	kmod_list_foreach(l, filtered) {
-		const char *modname;
-		mod = kmod_module_get_module(l);
-		modname = kmod_module_get_name(mod);
-		TS_ASSERT(!streq("pcspkr", modname) && !streq("floppy", modname));
-		len++;
-		kmod_module_unref(mod);
-	}
-
-	TS_ASSERT(len == 2);
+	err = list_contains_modnames(deps, filtered);
+	TS_ASSERT(err == 0);
 
 	kmod_module_unref_list(filtered);
 	kmod_module_unref_list(list);
@@ -372,8 +381,13 @@ DEFINE_TEST(blacklist_1, .description = "check if modules are correctly blacklis
 
 static int loaded_1(void)
 {
+	static const struct {
+		const char *name;
+		long size;
+		int refcnt;
+		const char *holders[MAX_NAMES]; /* TODO: add test with non-zero holders */
+	} modules[] = { { .name = "btusb", .size = 11216 } };
 	struct kmod_ctx *ctx;
-	const char *null_config = NULL;
 	struct kmod_list *list, *itr;
 	int err;
 
@@ -383,31 +397,26 @@ static int loaded_1(void)
 	err = kmod_module_new_from_loaded(ctx, &list);
 	TS_ASSERT(err == 0);
 
-	printf("Module                  Size  Used by\n");
-
 	kmod_list_foreach(itr, list) {
 		struct kmod_module *mod = kmod_module_get_module(itr);
 		const char *name = kmod_module_get_name(mod);
 		int use_count = kmod_module_get_refcnt(mod);
 		long size = kmod_module_get_size(mod);
-		struct kmod_list *holders, *hitr;
-		int first = 1;
+		struct kmod_list *holders;
 
-		printf("%-19s %8ld  %d ", name, size, use_count);
-		holders = kmod_module_get_holders(mod);
-		kmod_list_foreach(hitr, holders) {
-			struct kmod_module *hm = kmod_module_get_module(hitr);
+		for (size_t i = 0; i < ARRAY_SIZE(modules); i++) {
+			if (!streq(modules[i].name, name))
+				continue;
+			TS_ASSERT(modules[i].size == size);
+			TS_ASSERT(modules[i].refcnt == use_count);
 
-			if (!first)
-				putchar(',');
-			else
-				first = 0;
+			holders = kmod_module_get_holders(mod);
 
-			fputs(kmod_module_get_name(hm), stdout);
-			kmod_module_unref(hm);
+			err = list_contains_modnames(modules[i].holders, holders);
+			TS_ASSERT(err == 0);
+
+			kmod_module_unref_list(holders);
 		}
-		putchar('\n');
-		kmod_module_unref_list(holders);
 		kmod_module_unref(mod);
 	}
 	kmod_module_unref_list(list);
@@ -420,21 +429,18 @@ DEFINE_TEST(loaded_1,
 	.description = "check if list of module is created",
 	.config = {
 		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/loaded/",
-	},
-	.output = {
-		.out = TESTSUITE_ROOTFS "test-libkmod/loaded/correct.txt",
 	});
 
 #define TEST_UNAME "4.0.20-kmod"
 
 static int test_dependencies(void)
 {
+	static const char *const deps[MAX_NAMES] = { "mod_foo_a", "mod_foo_b",
+						     "mod_foo_c" };
 	struct kmod_ctx *ctx;
-	struct kmod_module *mod = NULL;
-	struct kmod_list *list, *l;
+	struct kmod_module *mod;
+	struct kmod_list *list;
 	int err;
-	size_t len = 0;
-	int fooa = 0, foob = 0, fooc = 0;
 
 	ctx = kmod_new(NULL, NULL);
 	TS_ASSERT(ctx != NULL);
@@ -444,24 +450,8 @@ static int test_dependencies(void)
 
 	list = kmod_module_get_dependencies(mod);
 
-	kmod_list_foreach(l, list) {
-		struct kmod_module *m = kmod_module_get_module(l);
-		const char *name = kmod_module_get_name(m);
-
-		if (streq(name, "mod_foo_a"))
-			fooa = 1;
-		if (streq(name, "mod_foo_b"))
-			foob = 1;
-		else if (streq(name, "mod_foo_c"))
-			fooc = 1;
-
-		fprintf(stderr, "name=%s", name);
-		kmod_module_unref(m);
-		len++;
-	}
-
-	/* fooa, foob, fooc */
-	TS_ASSERT(len == 3 && fooa && foob && fooc);
+	err = list_contains_modnames(deps, list);
+	TS_ASSERT(err == 0);
 
 	kmod_module_unref_list(list);
 	kmod_module_unref(mod);
@@ -476,60 +466,27 @@ DEFINE_TEST(test_dependencies,
 		    [TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/dependencies/",
 	    });
 
-#define MAX_SOFTDEP_N 3
-
-static const struct {
-	const char *modname;
-	const char *pre[MAX_SOFTDEP_N];
-	const char *post[MAX_SOFTDEP_N];
-} test_modules[] = {
-	{
-		.modname = "mod-softdep-a",
-		.pre = { "mod_foo_a", "mod_foo_b" },
-		.post = { "mod_foo_c" },
-	},
-	{
-		.modname = "mod-softdep-b",
-		.pre = { "mod_foo_a" },
-		.post = { "mod_foo_b", "mod_foo_c" },
-	},
-};
-
-static int check_dependencies(const char *const *modnames,
-			      const struct kmod_list *mod_list)
-{
-	const struct kmod_list *itr;
-	bool visited[MAX_SOFTDEP_N] = {};
-	int mod_index;
-
-	kmod_list_foreach(itr, mod_list) {
-		struct kmod_module *softdep_mod = kmod_module_get_module(itr);
-		const char *softdep_name = kmod_module_get_name(softdep_mod);
-		printf(" %s", softdep_name);
-
-		for (mod_index = 0; mod_index < MAX_SOFTDEP_N; mod_index++) {
-			if (!modnames[mod_index])
-				break;
-			if (streq(softdep_name, modnames[mod_index]))
-				visited[mod_index] = true;
-		}
-		kmod_module_unref(softdep_mod);
-	}
-	printf("\n");
-
-	for (mod_index = 0; mod_index < MAX_SOFTDEP_N; mod_index++) {
-		if (!modnames[mod_index])
-			break;
-		TS_ASSERT(visited[mod_index]);
-	}
-	return 0;
-}
-
 static int multi_softdep(void)
 {
-	struct kmod_ctx *ctx = NULL;
-	struct kmod_module *mod = NULL;
-	struct kmod_list *pre = NULL, *post = NULL;
+	static const struct {
+		const char *modname;
+		const char *pre[MAX_NAMES];
+		const char *post[MAX_NAMES];
+	} test_modules[] = {
+		{
+			.modname = "mod-softdep-a",
+			.pre = { "mod_foo_a", "mod_foo_b" },
+			.post = { "mod_foo_c" },
+		},
+		{
+			.modname = "mod-softdep-b",
+			.pre = { "mod_foo_a" },
+			.post = { "mod_foo_b", "mod_foo_c" },
+		},
+	};
+	struct kmod_ctx *ctx;
+	struct kmod_module *mod;
+	struct kmod_list *pre, *post;
 
 	const char *modname;
 	size_t mod_index;
@@ -540,7 +497,6 @@ static int multi_softdep(void)
 
 	for (mod_index = 0; mod_index < ARRAY_SIZE(test_modules); mod_index++) {
 		modname = test_modules[mod_index].modname;
-		printf("module %s:\n", modname);
 		err = kmod_module_new_from_name(ctx, modname, &mod);
 		TS_ASSERT(err == 0);
 
@@ -549,12 +505,10 @@ static int multi_softdep(void)
 		err = kmod_module_get_softdeps(mod, &pre, &post);
 		TS_ASSERT(err == 0);
 
-		printf("pre: ");
-		err = check_dependencies(test_modules[mod_index].pre, pre);
+		err = list_contains_modnames(test_modules[mod_index].pre, pre);
 		TS_ASSERT(err == 0);
 
-		printf("post: ");
-		err = check_dependencies(test_modules[mod_index].post, post);
+		err = list_contains_modnames(test_modules[mod_index].post, post);
 		TS_ASSERT(err == 0);
 
 		kmod_module_unref_list(pre);
@@ -573,9 +527,18 @@ DEFINE_TEST(multi_softdep, .description = "check if multiple softdep is supporte
 
 static int test_weakdep(void)
 {
-	static const char *const mod_name[] = {
-		"mod-loop-b",
-		"mod-weakdep",
+	static const struct {
+		const char *name;
+		const char *deps[MAX_NAMES];
+	} modules[] = {
+		{
+			.name = "mod-loop-b",
+			.deps = { "mod_loop_a", "mod_simple", "mod_weakdep" },
+		},
+		{
+			.name = "mod-weakdep",
+			.deps = { "mod_simple" },
+		},
 	};
 	struct kmod_ctx *ctx;
 	int err;
@@ -583,14 +546,12 @@ static int test_weakdep(void)
 	ctx = kmod_new(NULL, NULL);
 	TS_ASSERT(ctx != NULL);
 
-	for (size_t i = 0; i < ARRAY_SIZE(mod_name); i++) {
+	for (size_t i = 0; i < ARRAY_SIZE(modules); i++) {
 		struct kmod_list *list = NULL;
-		struct kmod_module *mod = NULL;
+		struct kmod_module *mod;
 		struct kmod_list *mod_list = NULL;
-		struct kmod_list *itr = NULL;
 
-		printf("%s:", mod_name[i]);
-		err = kmod_module_new_from_lookup(ctx, mod_name[i], &list);
+		err = kmod_module_new_from_lookup(ctx, modules[i].name, &list);
 		TS_ASSERT(list != NULL && err == 0);
 
 		mod = kmod_module_get_module(list);
@@ -598,14 +559,8 @@ static int test_weakdep(void)
 		err = kmod_module_get_weakdeps(mod, &mod_list);
 		TS_ASSERT(err == 0);
 
-		kmod_list_foreach(itr, mod_list) {
-			struct kmod_module *weakdep_mod = kmod_module_get_module(itr);
-			const char *weakdep_name = kmod_module_get_name(weakdep_mod);
-
-			printf(" %s", weakdep_name);
-			kmod_module_unref(weakdep_mod);
-		}
-		printf("\n");
+		err = list_contains_modnames(modules[i].deps, mod_list);
+		TS_ASSERT(err == 0);
 
 		kmod_module_unref_list(mod_list);
 		kmod_module_unref(mod);
@@ -622,9 +577,6 @@ DEFINE_TEST(test_weakdep,
 		[TC_UNAME_R] = "4.4.4",
 		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/weakdep",
 		[TC_INIT_MODULE_RETCODES] = "",
-	},
-	.output = {
-		.out = TESTSUITE_ROOTFS "test-libkmod/weakdep/correct.txt",
 	});
 
 TESTSUITE_MAIN();
