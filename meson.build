@@ -437,12 +437,6 @@ install_data(
 )
 
 if get_option('tools')
-  libkmod_internal = static_library(
-    'kmod-internal',
-    objects : libkmod.extract_all_objects(recursive : true),
-    dependencies : libkmod_deps + cdeps,
-  )
-
   kmod_sources = files(
     'tools/depmod.c',
     'tools/insmod.c',
@@ -462,7 +456,9 @@ if get_option('tools')
   kmod = executable(
     'kmod',
     kmod_sources,
-    link_with : [libshared, libkmod_internal],
+    objects : libkmod.extract_all_objects(recursive : true),
+    dependencies : libkmod_deps + cdeps,
+    link_with : libshared,
     gnu_symbol_visibility : 'hidden',
     install : true,
 )
