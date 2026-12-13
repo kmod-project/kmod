@@ -24,8 +24,6 @@ _nonnull_all_ void *memdup(const void *p, size_t n);
 /* ************************************************************************ */
 #define KMOD_EXTENSION_UNCOMPRESSED ".ko"
 
-_must_check_ _nonnull_(1, 2) int alias_normalize(const char *alias,
-						 char buf[static PATH_MAX], size_t *len);
 _must_check_ int underscores(char *s);
 _nonnull_(1, 2) char *modname_normalize(const char *modname, char buf[static PATH_MAX],
 					size_t *len);

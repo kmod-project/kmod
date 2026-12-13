@@ -294,6 +294,42 @@ DEFINE_TEST(
 		[TC_UNAME_R] = "4.4.4",
 	});
 
+static int test_new_from_lookup_long_alias(void)
+{
+	struct kmod_ctx *ctx;
+	struct kmod_list *list = NULL;
+	const char *null_config = NULL;
+	char alias[PATH_MAX + 1];
+	int err;
+
+	ctx = kmod_new(NULL, &null_config);
+	TS_ASSERT(ctx != NULL);
+
+	/* longest alias that fits: accepted, nothing found */
+	memset(alias, 'a', PATH_MAX - 1);
+	alias[PATH_MAX - 1] = '\0';
+	err = kmod_module_new_from_lookup(ctx, alias, &list);
+	TS_ASSERT(err == 0);
+	TS_ASSERT(list == NULL);
+
+	/* one character more: refused instead of silently truncated */
+	alias[PATH_MAX - 1] = 'a';
+	alias[PATH_MAX] = '\0';
+	err = kmod_module_new_from_lookup(ctx, alias, &list);
+	TS_ASSERT(err == -EINVAL);
+	TS_ASSERT(list == NULL);
+
+	kmod_unref(ctx);
+
+	return 0;
+}
+DEFINE_TEST(test_new_from_lookup_long_alias,
+	    .description = "test if libkmod refuses aliases that do not fit PATH_MAX",
+	    .config = {
+		    [TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/initstate/",
+		    [TC_UNAME_R] = "4.4.4",
+	    });
+
 static int test_initstate_from_name(void)
 {
 	struct kmod_ctx *ctx;

@@ -66,46 +66,6 @@ char *strchr_replace(char *s, char c, char r)
 
 /* module-related functions                                                 */
 /* ************************************************************************ */
-int alias_normalize(const char *alias, char buf[static PATH_MAX], size_t *len)
-{
-	size_t i;
-
-	for (i = 0; i < PATH_MAX - 1; i++) {
-		const char c = alias[i];
-		switch (c) {
-		case '-':
-			buf[i] = '_';
-			break;
-		case ']':
-			return -EINVAL;
-		case '[':
-			while (i < PATH_MAX - 1 && alias[i] != ']' && alias[i] != '\0') {
-				buf[i] = alias[i];
-				i++;
-			}
-			if (i >= PATH_MAX - 1)
-				return -EINVAL;
-
-			if (alias[i] != ']')
-				return -EINVAL;
-
-			buf[i] = alias[i];
-			break;
-		case '\0':
-			goto finish;
-		default:
-			buf[i] = c;
-		}
-	}
-
-finish:
-	buf[i] = '\0';
-	if (len)
-		*len = i;
-
-	return 0;
-}
-
 /*
  * Replace dashes with underscores.
  * Dashes inside character range patterns (e.g. [0-9]) are left unchanged.
