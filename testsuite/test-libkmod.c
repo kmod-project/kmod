@@ -29,10 +29,11 @@
 
 #include "testsuite.h"
 
+static const char *null_config;
+
 static int test_load_resources(void)
 {
 	struct kmod_ctx *ctx;
-	const char *null_config = NULL;
 	int err;
 
 	ctx = kmod_new(NULL, &null_config);
@@ -69,7 +70,6 @@ DEFINE_TEST_WITH_FUNC(
 static int test_initlib(void)
 {
 	struct kmod_ctx *ctx;
-	const char *null_config = NULL;
 
 	ctx = kmod_new(NULL, &null_config);
 	TS_ASSERT(ctx != NULL);
@@ -84,7 +84,6 @@ static int test_insert(void)
 {
 	struct kmod_ctx *ctx;
 	struct kmod_module *mod;
-	const char *null_config = NULL;
 	int err;
 
 	ctx = kmod_new(NULL, &null_config);
@@ -113,7 +112,6 @@ static int test_remove(void)
 {
 	struct kmod_ctx *ctx;
 	struct kmod_module *mod_simple, *mod_bla;
-	const char *null_config = NULL;
 	int err;
 
 	ctx = kmod_new(NULL, &null_config);
@@ -148,7 +146,6 @@ static int test_remove2(void)
 {
 	struct kmod_ctx *ctx;
 	struct kmod_module *mod;
-	const char *null_config = NULL;
 	int err;
 	struct stat st;
 
@@ -192,7 +189,6 @@ static int from_name(void)
 	};
 	struct kmod_ctx *ctx;
 	struct kmod_module *mod;
-	const char *null_config = NULL;
 	int err;
 
 	ctx = kmod_new(NULL, &null_config);
@@ -264,7 +260,6 @@ static int test_initstate_from_lookup(void)
 	struct kmod_ctx *ctx;
 	struct kmod_list *list = NULL;
 	struct kmod_module *mod;
-	const char *null_config = NULL;
 	int err, r;
 
 	ctx = kmod_new(NULL, &null_config);
@@ -298,7 +293,6 @@ static int test_initstate_from_name(void)
 {
 	struct kmod_ctx *ctx;
 	struct kmod_module *mod;
-	const char *null_config = NULL;
 	int err, r;
 
 	ctx = kmod_new(NULL, &null_config);
@@ -373,7 +367,6 @@ DEFINE_TEST(blacklist_1, .description = "check if modules are correctly blacklis
 static int loaded_1(void)
 {
 	struct kmod_ctx *ctx;
-	const char *null_config = NULL;
 	struct kmod_list *list, *itr;
 	int err;
 
