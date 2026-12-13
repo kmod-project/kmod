@@ -381,6 +381,12 @@ DEFINE_TEST(blacklist_1, .description = "check if modules are correctly blacklis
 
 static int loaded_1(void)
 {
+	static const struct {
+		const char *name;
+		long size;
+		int refcnt;
+		const char *holders[MAX_NAMES]; /* TODO: add test with non-zero holders */
+	} modules[] = { { .name = "btusb", .size = 11216 } };
 	struct kmod_ctx *ctx;
 	struct kmod_list *list, *itr;
 	int err;
@@ -391,31 +397,26 @@ static int loaded_1(void)
 	err = kmod_module_new_from_loaded(ctx, &list);
 	TS_ASSERT(err == 0);
 
-	printf("Module                  Size  Used by\n");
-
 	kmod_list_foreach(itr, list) {
 		struct kmod_module *mod = kmod_module_get_module(itr);
 		const char *name = kmod_module_get_name(mod);
 		int use_count = kmod_module_get_refcnt(mod);
 		long size = kmod_module_get_size(mod);
-		struct kmod_list *holders, *hitr;
-		int first = 1;
+		struct kmod_list *holders;
 
-		printf("%-19s %8ld  %d ", name, size, use_count);
-		holders = kmod_module_get_holders(mod);
-		kmod_list_foreach(hitr, holders) {
-			struct kmod_module *hm = kmod_module_get_module(hitr);
+		for (size_t i = 0; i < ARRAY_SIZE(modules); i++) {
+			if (!streq(modules[i].name, name))
+				continue;
+			TS_ASSERT(modules[i].size == size);
+			TS_ASSERT(modules[i].refcnt == use_count);
 
-			if (!first)
-				putchar(',');
-			else
-				first = 0;
+			holders = kmod_module_get_holders(mod);
 
-			fputs(kmod_module_get_name(hm), stdout);
-			kmod_module_unref(hm);
+			err = list_contains_modnames(modules[i].holders, holders);
+			TS_ASSERT(err == 0);
+
+			kmod_module_unref_list(holders);
 		}
-		putchar('\n');
-		kmod_module_unref_list(holders);
 		kmod_module_unref(mod);
 	}
 	kmod_module_unref_list(list);
@@ -428,9 +429,6 @@ DEFINE_TEST(loaded_1,
 	.description = "check if list of module is created",
 	.config = {
 		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/loaded/",
-	},
-	.output = {
-		.out = TESTSUITE_ROOTFS "test-libkmod/loaded/correct.txt",
 	});
 
 #define TEST_UNAME "4.0.20-kmod"
