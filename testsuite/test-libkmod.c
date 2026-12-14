@@ -580,6 +580,61 @@ DEFINE_TEST(multi_softdep, .description = "check if multiple softdep is supporte
 		    [TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/softdep/",
 	    });
 
+#define SOFTDEP_SHOW_N 6
+
+static int softdep_config_show(void)
+{
+	static const struct {
+		const char *key;
+		const char *value;
+	} expected[SOFTDEP_SHOW_N] = {
+		{ "mod_show_a", "pre: mod-foo-a post: mod-foo-b" },
+		{ "mod_show_b", "pre: mod-foo-a mod-foo-b post: mod-foo-c mod-foo-d" },
+		{ "mod_show_c", "pre: mod-foo-a" },
+		{ "mod_show_d", "post: mod-foo-b" },
+		{ "mod_show_e", "pre: mod-foo-a" },
+		{ "mod_show_e", "post: mod-foo-b" },
+	};
+	bool seen[SOFTDEP_SHOW_N] = {};
+	struct kmod_config_iter *iter;
+	struct kmod_ctx *ctx;
+	size_t i;
+
+	ctx = kmod_new(NULL, NULL);
+	TS_ASSERT(ctx != NULL);
+
+	iter = kmod_config_get_softdeps(ctx);
+	TS_ASSERT(iter != NULL);
+
+	while (kmod_config_iter_next(iter)) {
+		const char *key = kmod_config_iter_get_key(iter);
+		const char *value = kmod_config_iter_get_value(iter);
+
+		if (strncmp(key, "mod_show_", strlen("mod_show_")) != 0)
+			continue;
+
+		for (i = 0; i < ARRAY_SIZE(expected); i++) {
+			if (streq(key, expected[i].key) && streq(value, expected[i].value))
+				seen[i] = true;
+		}
+	}
+
+	kmod_config_iter_free_iter(iter);
+	kmod_unref(ctx);
+
+	for (i = 0; i < ARRAY_SIZE(expected); i++)
+		TS_ASSERT(seen[i]);
+
+	return 0;
+}
+
+DEFINE_TEST(softdep_config_show,
+	    .description = "check the softdep lines as shown by the config iterator",
+	    .config = {
+		    [TC_UNAME_R] = "4.4.4",
+		    [TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/softdep/",
+	    });
+
 static int test_weakdep(void)
 {
 	static const char *const mod_name[] = {
