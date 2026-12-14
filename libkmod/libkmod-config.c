@@ -551,6 +551,8 @@ static char *softdep_to_char(struct kmod_softdep *dep)
 		end = dep->post[dep->n_post - 1] + strlen(dep->post[dep->n_post - 1]);
 		sz_post = end - start;
 		sz += sz_post + strlen("post: ");
+		if (sz_pre)
+			sz++; /* ' ' between the pre and post lists */
 	} else
 		sz_post = 0;
 
@@ -575,6 +577,9 @@ static char *softdep_to_char(struct kmod_softdep *dep)
 
 	if (sz_post) {
 		char *p;
+
+		if (sz_pre)
+			*itr++ = ' ';
 
 		memcpy(itr, "post: ", strlen("post: "));
 		itr += strlen("post: ");
