@@ -169,6 +169,13 @@ weakdep _modulename_ _modules_
 	required/desired at runtime. When c is loaded and is being probed, it
 	may issue calls to request_module() causing a or b to also be loaded.
 
+	When _modulename_ is removed with "modprobe -r", weakdeps that are
+	currently loaded and depend on _modulename_ are removed first, in
+	reverse listed order, since such a weakdep may have been loaded
+	during probe and may be holding _modulename_ in use. Weakdeps that
+	are not loaded or do not depend on _modulename_ are left alone, and
+	removal never loads a weakdep.
+
 # COMPATIBILITY
 
 A future version of kmod will come with a strong warning to avoid use of the

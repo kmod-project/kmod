@@ -441,10 +441,55 @@ static int rmmod_do_modlist(struct kmod_list *list, bool stop_on_errors)
 	return 0;
 }
 
+static bool weakdep_depends_on(struct kmod_module *weak, const char *modname)
+{
+	struct kmod_list *deps, *itr;
+	bool found = false;
+
+	deps = kmod_module_get_dependencies(weak);
+	kmod_list_foreach(itr, deps) {
+		struct kmod_module *dep = kmod_module_get_module(itr);
+
+		if (strcmp(kmod_module_get_name(dep), modname) == 0)
+			found = true;
+		kmod_module_unref(dep);
+		if (found)
+			break;
+	}
+	kmod_module_unref_list(deps);
+
+	return found;
+}
+
+/*
+ * Remove weakdeps that are currently loaded and depend on @mod, in
+ * reverse listed order. A weakdep may have been loaded by the kernel
+ * during probe of @mod and sit on top of it (for example iwlmvm on
+ * iwlwifi), holding it in use. Weakdeps that are not loaded, that do
+ * not depend on @mod, or that name @mod itself are skipped, and
+ * nothing is ever loaded. Errors are non-fatal, like softdeps: @mod
+ * then fails its own refcount check if it is still held.
+ */
+static void rmmod_do_weakdeps(struct kmod_module *mod, struct kmod_list *weak)
+{
+	const char *modname = kmod_module_get_name(mod);
+	struct kmod_list *l;
+
+	kmod_list_foreach_reverse(l, weak) {
+		struct kmod_module *m = kmod_module_get_module(l);
+
+		if (strcmp(kmod_module_get_name(m), modname) != 0 &&
+		    kmod_module_get_initstate(m) == KMOD_MODULE_LIVE &&
+		    weakdep_depends_on(m, modname))
+			rmmod_do_module(m, RMMOD_FLAG_IGNORE_BUILTIN);
+		kmod_module_unref(m);
+	}
+}
+
 static int rmmod_do_module(struct kmod_module *mod, int flags)
 {
 	const char *modname = kmod_module_get_name(mod);
-	struct kmod_list *pre = NULL, *post = NULL;
+	struct kmod_list *pre = NULL, *post = NULL, *weak = NULL;
 	const char *cmd = NULL;
 	int err;
 
@@ -453,6 +498,15 @@ static int rmmod_do_module(struct kmod_module *mod, int flags)
 		if (err < 0) {
 			WRN("could not get softdeps of '%s': %s\n", modname,
 			    strerror(-err));
+			return err;
+		}
+
+		err = kmod_module_get_weakdeps(mod, &weak);
+		if (err < 0) {
+			WRN("could not get weakdeps of '%s': %s\n", modname,
+			    strerror(-err));
+			kmod_module_unref_list(pre);
+			kmod_module_unref_list(post);
 			return err;
 		}
 
@@ -485,7 +539,10 @@ static int rmmod_do_module(struct kmod_module *mod, int flags)
 	/* 1. @mod's post-softdeps in reverse order */
 	rmmod_do_modlist(post, false);
 
-	/* 2. Other modules holding @mod */
+	/* 2. @mod's loaded weakdeps depending on it, in reverse order */
+	rmmod_do_weakdeps(mod, weak);
+
+	/* 3. Other modules holding @mod */
 	if (flags & RMMOD_FLAG_REMOVE_HOLDERS) {
 		struct kmod_list *holders = kmod_module_get_holders(mod);
 
@@ -495,7 +552,7 @@ static int rmmod_do_module(struct kmod_module *mod, int flags)
 			goto error;
 	}
 
-	/* 3. @mod itself, but check for refcnt first */
+	/* 4. @mod itself, but check for refcnt first */
 	if (!cmd && !ignore_loaded && !wait_msec) {
 		int usage = kmod_module_get_refcnt(mod);
 
@@ -519,7 +576,7 @@ static int rmmod_do_module(struct kmod_module *mod, int flags)
 	if (err < 0)
 		goto error;
 
-	/* 4. Other modules that became unused: errors are non-fatal */
+	/* 5. Other modules that became unused: errors are non-fatal */
 	if (!cmd) {
 		struct kmod_list *deps, *itr;
 
@@ -533,12 +590,13 @@ static int rmmod_do_module(struct kmod_module *mod, int flags)
 		kmod_module_unref_list(deps);
 	}
 
-	/* 5. @mod's pre-softdeps in reverse order: errors are non-fatal */
+	/* 6. @mod's pre-softdeps in reverse order: errors are non-fatal */
 	rmmod_do_modlist(pre, false);
 
 error:
 	kmod_module_unref_list(pre);
 	kmod_module_unref_list(post);
+	kmod_module_unref_list(weak);
 
 	return err;
 }

@@ -161,6 +161,21 @@ DEFINE_TEST(modprobe_weakdep_config,
 		.out = TESTSUITE_ROOTFS "test-modprobe/weakdep-config/correct.txt",
 	});
 
+static int modprobe_weakdep_remove(void)
+{
+	return EXEC_TOOL(modprobe, "-r", "mod-loop-b");
+}
+DEFINE_TEST(modprobe_weakdep_remove,
+	.description = "check if modprobe -r removes loaded weakdeps depending on the module",
+	.config = {
+		[TC_UNAME_R] = "4.4.4",
+		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-modprobe/weakdep-remove",
+		[TC_DELETE_MODULE_RETCODES] = "mod_loop_a:0:0:mod_loop_b:0:0",
+	},
+	.modules_loaded = "mod_simple",
+	.modules_not_loaded = "mod_loop_a,mod_loop_b",
+	);
+
 static int modprobe_install_cmd_loop(void)
 {
 	return EXEC_TOOL(modprobe, "mod-loop-a");
