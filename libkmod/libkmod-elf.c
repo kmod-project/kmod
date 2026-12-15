@@ -979,6 +979,12 @@ static int kmod_elf_crc_find(const struct kmod_elf *elf, uint64_t off,
 	return -1;
 }
 
+static bool kmod_elf_has_ext_versions(const struct kmod_elf *elf)
+{
+	return elf->sections[KMOD_ELF_SECTION_VERSION_EXT_CRCS].offset != 0 &&
+	       elf->sections[KMOD_ELF_SECTION_VERSION_EXT_NAMES].offset != 0;
+}
+
 /*
  * Look up the CRC of a symbol in the extended modversions tables
  * (__version_ext_crcs / __version_ext_names). Kernels built with
@@ -991,12 +997,13 @@ static int kmod_elf_ext_crc_find(const struct kmod_elf *elf, const char *name,
 	uint64_t crc_off, crc_size, name_off, name_size, i, count;
 	const char *names;
 
+	if (!kmod_elf_has_ext_versions(elf))
+		return -1;
+
 	crc_off = elf->sections[KMOD_ELF_SECTION_VERSION_EXT_CRCS].offset;
 	crc_size = elf->sections[KMOD_ELF_SECTION_VERSION_EXT_CRCS].size;
 	name_off = elf->sections[KMOD_ELF_SECTION_VERSION_EXT_NAMES].offset;
 	name_size = elf->sections[KMOD_ELF_SECTION_VERSION_EXT_NAMES].size;
-	if (crc_off == 0 || name_off == 0)
-		return -1;
 
 	if (crc_size % sizeof(uint32_t) != 0) {
 		ELFDBG(elf,
@@ -1043,9 +1050,16 @@ int kmod_elf_get_dependency_symbols(const struct kmod_elf *elf,
 	uint64_t str_sec_off, sym_sec_off;
 	struct kmod_modversion *a;
 	size_t i, count, namlen, vercount, verlen, symcount, symlen, crclen;
-	bool handle_register_symbols;
+	bool handle_register_symbols, has_ext_versions;
 	uint8_t *visited_versions;
 	uint64_t *symcrcs;
+
+	/*
+	 * Like the kernel, rely only on the extended modversions tables when
+	 * they are present: __versions is still parsed to know which of its
+	 * entries are not symbols referenced by .symtab, e.g. module_layout.
+	 */
+	has_ext_versions = kmod_elf_has_ext_versions(elf);
 
 	ver_off = elf->sections[KMOD_ELF_SECTION_VERSIONS].offset;
 	versionslen = elf->sections[KMOD_ELF_SECTION_VERSIONS].size;
@@ -1182,7 +1196,7 @@ int kmod_elf_get_dependency_symbols(const struct kmod_elf *elf,
 		idx = kmod_elf_crc_find(elf, ver_off, versionslen, name, &crc);
 		if (idx >= 0 && visited_versions != NULL)
 			visited_versions[idx] = 1;
-		else if (idx < 0 && kmod_elf_ext_crc_find(elf, name, &crc) < 0)
+		if (has_ext_versions && kmod_elf_ext_crc_find(elf, name, &crc) < 0)
 			crc = 0;
 		symcrcs[i] = crc;
 	}
@@ -1315,7 +1329,10 @@ int kmod_elf_get_dependency_symbols(const struct kmod_elf *elf,
 			continue;
 
 		name = elf_get_mem(elf, ver_off + i * verlen + crclen);
-		crc = elf_get_uint(elf, ver_off + i * verlen, crclen);
+		if (!has_ext_versions)
+			crc = elf_get_uint(elf, ver_off + i * verlen, crclen);
+		else if (kmod_elf_ext_crc_find(elf, name, &crc) < 0)
+			crc = 0;
 
 		a[count].crc = crc;
 		a[count].bind = KMOD_SYMBOL_UNDEF;
