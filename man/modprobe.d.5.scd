@@ -151,6 +151,17 @@ softdep _modulename_ pre: _modules_ post: _modules_
 	all the specified modules, while module parameters only apply to module
 	c.
 
+	Removal happens in the reverse order: running "modprobe -r c" first
+	attempts to remove the post-deps in reverse order, then c itself, and
+	finally the pre-deps in reverse order. With the example above this is
+	equivalent to "modprobe -r e d c b a" without the softdep. In other
+	words, pre: and post: describe the order relative to _modulename_ when
+	loading, and removal unwinds that order. This makes pre: suitable for
+	modules _modulename_ needs to be present while it is loaded, and post:
+	suitable for modules that use _modulename_ and therefore have to go
+	away before it can be removed. Failures to remove softdeps are not
+	fatal.
+
 	Note: if there are *install* or *remove* commands with the same
 	_modulename_ argument, *softdep* takes precedence.
 
