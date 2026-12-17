@@ -1398,50 +1398,114 @@ void kmod_module_set_remove_commands(struct kmod_module *mod, const char *cmd)
 	mod->remove_commands = cmd;
 }
 
-KMOD_EXPORT int kmod_module_new_from_loaded(struct kmod_ctx *ctx, struct kmod_list **list)
+/*
+ * One line of /proc/modules, split into its first two fields:
+ *
+ *     name size refcount holders state load_addr [taints]
+ *     e.g. "snd_hda_intel 57344 1 snd_hda_codec, Live 0xffffffffc0a00000"
+ *
+ * @name and @size point into the line buffer owned by
+ * proc_modules_foreach() and are only valid for the duration of the
+ * callback. Either may be NULL if the line does not have that field;
+ * validating the fields is left to the callback, as the callers
+ * differ in what they require.
+ */
+struct proc_module {
+	const char *name;
+	const char *size;
+	int lineno;
+};
+
+/* Return false to stop iterating. */
+typedef bool (*proc_modules_cb)(void *data, const struct proc_module *entry);
+
+/*
+ * Parse /proc/modules line by line, invoking @cb for each entry.
+ * Lines longer than the buffer are consumed in full so that the
+ * remainder is not mistaken for another entry. Returns 0 on success
+ * or a negative errno if /proc/modules cannot be opened.
+ */
+static int proc_modules_foreach(struct kmod_ctx *ctx, proc_modules_cb cb, void *data)
 {
-	struct kmod_list *l = NULL;
 	FILE *fp;
 	char line[4096];
-
-	if (ctx == NULL || list == NULL)
-		return -ENOENT;
+	int lineno = 0;
 
 	fp = fopen("/proc/modules", "re");
 	if (fp == NULL) {
 		int err = -errno;
+
 		ERR(ctx, "could not open /proc/modules: %m\n");
 		return err;
 	}
 
 	while (fgets(line, sizeof(line), fp)) {
-		struct kmod_module *m;
-		struct kmod_list *node;
-		int err;
 		size_t len = strlen(line);
-		char *saveptr, *name = strtok_r(line, " \t", &saveptr);
+		char *saveptr;
+		struct proc_module entry = {
+			.name = strtok_r(line, " \t", &saveptr),
+			.lineno = ++lineno,
+		};
 
-		err = kmod_module_new_from_name(ctx, name, &m);
-		if (err < 0) {
-			ERR(ctx, "could not get module from name '%s': %s\n", name,
-			    strerror(-err));
-			goto eat_line;
-		}
+		if (entry.name != NULL)
+			entry.size = strtok_r(NULL, " \t", &saveptr);
 
-		node = kmod_list_append(l, m);
-		if (node)
-			l = node;
-		else {
-			ERR(ctx, "out of memory\n");
-			kmod_module_unref(m);
-		}
-eat_line:
-		while (len > 0 && line[len - 1] != '\n' && fgets(line, sizeof(line), fp))
+		if (!cb(data, &entry))
+			break;
+
+		while (len > 0 && line[len - 1] != '\n' &&
+		       fgets(line, sizeof(line), fp))
 			len = strlen(line);
 	}
 
 	fclose(fp);
-	*list = l;
+
+	return 0;
+}
+
+struct loaded_modules {
+	struct kmod_ctx *ctx;
+	struct kmod_list *list;
+};
+
+static bool collect_loaded_module(void *data, const struct proc_module *entry)
+{
+	struct loaded_modules *loaded = data;
+	struct kmod_module *m;
+	struct kmod_list *node;
+	int err;
+
+	err = kmod_module_new_from_name(loaded->ctx, entry->name, &m);
+	if (err < 0) {
+		ERR(loaded->ctx, "could not get module from name '%s': %s\n",
+		    entry->name, strerror(-err));
+		return true;
+	}
+
+	node = kmod_list_append(loaded->list, m);
+	if (node)
+		loaded->list = node;
+	else {
+		ERR(loaded->ctx, "out of memory\n");
+		kmod_module_unref(m);
+	}
+
+	return true;
+}
+
+KMOD_EXPORT int kmod_module_new_from_loaded(struct kmod_ctx *ctx, struct kmod_list **list)
+{
+	struct loaded_modules loaded = { .ctx = ctx };
+	int err;
+
+	if (ctx == NULL || list == NULL)
+		return -ENOENT;
+
+	err = proc_modules_foreach(ctx, collect_loaded_module, &loaded);
+	if (err < 0)
+		return err;
+
+	*list = loaded.list;
 
 	return 0;
 }
@@ -1514,11 +1578,44 @@ KMOD_EXPORT int kmod_module_get_initstate(const struct kmod_module *mod)
 	return -EINVAL;
 }
 
+struct module_size {
+	const struct kmod_module *mod;
+	long size;
+};
+
+static bool find_module_size(void *data, const struct proc_module *entry)
+{
+	struct module_size *lookup = data;
+	const struct kmod_module *mod = lookup->mod;
+	char *endptr;
+	long value;
+
+	if (entry->name == NULL || !streq(entry->name, mod->name))
+		return true;
+
+	if (entry->size == NULL) {
+		ERR(mod->ctx, "invalid line format at /proc/modules:%d\n",
+		    entry->lineno);
+		return false;
+	}
+
+	errno = 0;
+	value = strtol(entry->size, &endptr, 10);
+	if (endptr == entry->size || *endptr != '\0' || errno == ERANGE ||
+	    value < 0) {
+		ERR(mod->ctx, "invalid line format at /proc/modules:%d\n",
+		    entry->lineno);
+		return false;
+	}
+
+	lookup->size = value;
+
+	return false;
+}
+
 KMOD_EXPORT long kmod_module_get_size(const struct kmod_module *mod)
 {
-	FILE *fp;
 	char line[4096];
-	int lineno = 0;
 	long size = -ENOENT;
 	int dfd, cfd;
 
@@ -1544,43 +1641,16 @@ KMOD_EXPORT long kmod_module_get_size(const struct kmod_module *mod)
 	}
 
 	/* fall back on parsing /proc/modules */
-	fp = fopen("/proc/modules", "re");
-	if (fp == NULL) {
-		int err = -errno;
-		ERR(mod->ctx, "could not open /proc/modules: %m\n");
-		close(dfd);
-		return err;
-	}
+	{
+		struct module_size lookup = { .mod = mod, .size = -ENOENT };
+		int err = proc_modules_foreach(mod->ctx, find_module_size, &lookup);
 
-	while (fgets(line, sizeof(line), fp)) {
-		size_t len = strlen(line);
-		char *saveptr, *endptr, *tok = strtok_r(line, " \t", &saveptr);
-		long value;
-
-		lineno++;
-		if (tok == NULL || !streq(tok, mod->name))
-			goto eat_line;
-
-		tok = strtok_r(NULL, " \t", &saveptr);
-		if (tok == NULL) {
-			ERR(mod->ctx, "invalid line format at /proc/modules:%d\n", lineno);
-			break;
+		if (err < 0) {
+			close(dfd);
+			return err;
 		}
-
-		errno = 0;
-		value = strtol(tok, &endptr, 10);
-		if (endptr == tok || *endptr != '\0' || errno == ERANGE || value < 0) {
-			ERR(mod->ctx, "invalid line format at /proc/modules:%d\n", lineno);
-			break;
-		}
-
-		size = value;
-		break;
-eat_line:
-		while (len > 0 && line[len - 1] != '\n' && fgets(line, sizeof(line), fp))
-			len = strlen(line);
+		size = lookup.size;
 	}
-	fclose(fp);
 
 done:
 	close(dfd);
