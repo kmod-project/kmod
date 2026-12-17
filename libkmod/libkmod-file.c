@@ -88,7 +88,7 @@ int kmod_file_open(const struct kmod_ctx *ctx, const char *filename,
 	if (ret < 0)
 		return ret;
 
-	sz = pread_str_safe(file->fd, buf, sizeof(buf), 0);
+	sz = pread_str_safe(file->fd, buf, sizeof(buf));
 	if (sz != (sizeof(buf) - 1)) {
 		if (sz < 0)
 			ret = (int)sz;
