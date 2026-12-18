@@ -1453,8 +1453,7 @@ static int proc_modules_foreach(struct kmod_ctx *ctx, proc_modules_cb cb, void *
 		if (!cb(data, &entry))
 			break;
 
-		while (len > 0 && line[len - 1] != '\n' &&
-		       fgets(line, sizeof(line), fp))
+		while (len > 0 && line[len - 1] != '\n' && fgets(line, sizeof(line), fp))
 			len = strlen(line);
 	}
 
@@ -1477,8 +1476,8 @@ static bool collect_loaded_module(void *data, const struct proc_module *entry)
 
 	err = kmod_module_new_from_name(loaded->ctx, entry->name, &m);
 	if (err < 0) {
-		ERR(loaded->ctx, "could not get module from name '%s': %s\n",
-		    entry->name, strerror(-err));
+		ERR(loaded->ctx, "could not get module from name '%s': %s\n", entry->name,
+		    strerror(-err));
 		return true;
 	}
 
@@ -1594,17 +1593,14 @@ static bool find_module_size(void *data, const struct proc_module *entry)
 		return true;
 
 	if (entry->size == NULL) {
-		ERR(mod->ctx, "invalid line format at /proc/modules:%d\n",
-		    entry->lineno);
+		ERR(mod->ctx, "invalid line format at /proc/modules:%d\n", entry->lineno);
 		return false;
 	}
 
 	errno = 0;
 	value = strtol(entry->size, &endptr, 10);
-	if (endptr == entry->size || *endptr != '\0' || errno == ERANGE ||
-	    value < 0) {
-		ERR(mod->ctx, "invalid line format at /proc/modules:%d\n",
-		    entry->lineno);
+	if (endptr == entry->size || *endptr != '\0' || errno == ERANGE || value < 0) {
+		ERR(mod->ctx, "invalid line format at /proc/modules:%d\n", entry->lineno);
 		return false;
 	}
 
