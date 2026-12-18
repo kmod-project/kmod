@@ -157,9 +157,12 @@ softdep _modulename_ pre: _modules_ post: _modules_
 weakdep _modulename_ _modules_
 	The *weakdep* command allows you to specify weak module dependencies.
 	Those are similar to pre softdep, with the difference that userspace
-	doesn't attempt to load that dependency before the specified module.
-	Instead the kernel may request one or multiple of them during module
-	probe, depending on the hardware it's binding to. The purpose of weak
+	doesn't attempt to load that dependency before the specified module,
+	nor to remove it when the specified module is removed. Weakdeps are
+	not loaded or removed automatically by *modprobe*; a loaded weakdep
+	that depends on the module being removed must be removed explicitly
+	first. Instead the kernel may request one or multiple of them during
+	module probe, depending on the hardware it's binding to. The purpose of weak
 	module is to allow a driver to specify that a certain dependency may be
 	needed, so it should be present in the filesystem (e.g. in initramfs)
 	when that module is probed.
