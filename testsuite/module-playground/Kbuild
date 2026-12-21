@@ -15,6 +15,8 @@ obj-m += mod-foo.o
 # 2) mod-loop-d -> mod-loop-e -> mod-loop-d
 # 3.1) mod-loop-h -> mod-loop-i -> mod-loop-j -> mod-loop-h
 # 3.2) mod-loop-h -> mod-loop-i -> mod-loop-j -> mod-loop-k -> mod-loop-h
+# 4) mod-loop-l -> mod-loop-m -> mod-loop-l
+#     \-> mod-loop-n -> mod-loop-o -> mod-loop-n
 
 obj-m += mod-loop-a.o
 obj-m += mod-loop-b.o
@@ -27,6 +29,10 @@ obj-m += mod-loop-h.o
 obj-m += mod-loop-i.o
 obj-m += mod-loop-j.o
 obj-m += mod-loop-k.o
+obj-m += mod-loop-l.o
+obj-m += mod-loop-m.o
+obj-m += mod-loop-n.o
+obj-m += mod-loop-o.o
 
 # mod-fake-*: fake the respective modules in kernel with these aliases. Aliases
 # list was taken from 3.5.4

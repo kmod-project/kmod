@@ -156,6 +156,22 @@ DEFINE_TEST(depmod_detect_loop,
 		.err = DETECT_LOOP_ROOTFS "/correct.txt",
 	});
 
+#define DETECT_LOOP_CHAINED_ROOTFS TESTSUITE_ROOTFS "test-depmod/detect-loop-chained"
+static int depmod_detect_loop_chained(void)
+{
+	return EXEC_TOOL(depmod);
+}
+DEFINE_TEST(depmod_detect_loop_chained,
+	.description = "check if depmod detects a loop that depends on another loop",
+	.config = {
+		[TC_UNAME_R] = MODULES_UNAME,
+		[TC_ROOTFS] = DETECT_LOOP_CHAINED_ROOTFS,
+	},
+	.expected_fail = true,
+	.output = {
+		.err = DETECT_LOOP_CHAINED_ROOTFS "/correct.txt",
+	});
+
 #define SEARCH_ORDER_EXTERNAL_FIRST_ROOTFS \
 	TESTSUITE_ROOTFS "test-depmod/search-order-external-first"
 #define SEARCH_ORDER_EXTERNAL_FIRST_LIB_MODULES \
