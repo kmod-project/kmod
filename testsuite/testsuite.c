@@ -1113,7 +1113,8 @@ static inline int test_run_parent(const struct test *t, int fdout[2], int fderr[
 	} else if (WIFSIGNALED(err)) {
 		TS_ERR("'%s' [%u] terminated by signal %d (%s)\n", t->name, pid,
 		       WTERMSIG(err), strsignal(WTERMSIG(err)));
-		err = t->expected_fail ? EXIT_SUCCESS : EXIT_FAILURE;
+		/* killed on timeout or wrong output: not the expected failure */
+		err = t->expected_fail && matchout ? EXIT_SUCCESS : EXIT_FAILURE;
 		goto exit;
 	}
 
