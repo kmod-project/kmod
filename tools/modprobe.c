@@ -422,16 +422,25 @@ static int rmmod_do_remove_module(struct kmod_module *mod)
 
 #define RMMOD_FLAG_REMOVE_HOLDERS 0x1
 #define RMMOD_FLAG_IGNORE_BUILTIN 0x2
-static int rmmod_do_module(struct kmod_module *mod, int flags);
+
+/* The modules whose removal led to this one, innermost first */
+struct rmmod_chain {
+	const struct rmmod_chain *prev;
+	const char *modname;
+};
+
+static int rmmod_do_module(struct kmod_module *mod, int flags,
+			   const struct rmmod_chain *chain);
 
 /* Remove modules in reverse order */
-static int rmmod_do_modlist(struct kmod_list *list, bool stop_on_errors)
+static int rmmod_do_modlist(struct kmod_list *list, bool stop_on_errors,
+			    const struct rmmod_chain *chain)
 {
 	struct kmod_list *l;
 
 	kmod_list_foreach_reverse(l, list) {
 		struct kmod_module *m = kmod_module_get_module(l);
-		int r = rmmod_do_module(m, RMMOD_FLAG_IGNORE_BUILTIN);
+		int r = rmmod_do_module(m, RMMOD_FLAG_IGNORE_BUILTIN, chain);
 		kmod_module_unref(m);
 
 		if (r < 0 && stop_on_errors)
@@ -441,12 +450,24 @@ static int rmmod_do_modlist(struct kmod_list *list, bool stop_on_errors)
 	return 0;
 }
 
-static int rmmod_do_module(struct kmod_module *mod, int flags)
+static int rmmod_do_module(struct kmod_module *mod, int flags,
+			   const struct rmmod_chain *chain)
 {
 	const char *modname = kmod_module_get_name(mod);
+	const struct rmmod_chain self = { chain, modname };
 	struct kmod_list *pre = NULL, *post = NULL;
 	const char *cmd = NULL;
 	int err;
+
+	/*
+	 * Softdeps can point back to a module whose removal is already in
+	 * progress, e.g. "softdep a post: b" and "softdep b post: a": that one
+	 * takes care of itself.
+	 */
+	for (; chain != NULL; chain = chain->prev) {
+		if (streq(chain->modname, modname))
+			return 0;
+	}
 
 	if (!ignore_commands) {
 		err = kmod_module_get_softdeps(mod, &pre, &post);
@@ -483,13 +504,13 @@ static int rmmod_do_module(struct kmod_module *mod, int flags)
 	}
 
 	/* 1. @mod's post-softdeps in reverse order */
-	rmmod_do_modlist(post, false);
+	rmmod_do_modlist(post, false, &self);
 
 	/* 2. Other modules holding @mod */
 	if (flags & RMMOD_FLAG_REMOVE_HOLDERS) {
 		struct kmod_list *holders = kmod_module_get_holders(mod);
 
-		err = rmmod_do_modlist(holders, true);
+		err = rmmod_do_modlist(holders, true, &self);
 		kmod_module_unref_list(holders);
 		if (err < 0)
 			goto error;
@@ -534,7 +555,7 @@ static int rmmod_do_module(struct kmod_module *mod, int flags)
 	}
 
 	/* 5. @mod's pre-softdeps in reverse order: errors are non-fatal */
-	rmmod_do_modlist(pre, false);
+	rmmod_do_modlist(pre, false, &self);
 
 error:
 	kmod_module_unref_list(pre);
@@ -561,7 +582,7 @@ static int rmmod(struct kmod_ctx *ctx, const char *alias)
 		struct kmod_module *mod = kmod_module_get_module(l);
 		int flags = remove_holders ? RMMOD_FLAG_REMOVE_HOLDERS : 0;
 
-		err = rmmod_do_module(mod, flags);
+		err = rmmod_do_module(mod, flags, NULL);
 		kmod_module_unref(mod);
 		if (err < 0)
 			break;
