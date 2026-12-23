@@ -113,8 +113,8 @@ recommended.
 The use of `Link:` trailer is reserved and should be used only to point to the
 patch origin. Be that the GitHub pull request, or the mailing list archive.
 
-You can add it yourself, although usually the maintainer will include it when
-merging the patch.
+Non-maintainers should not add it to pull request commits. The maintainer may
+add it when preparing or merging the patch; use `Reference:` for other links.
 
 ### Bugfixes, regressions
 

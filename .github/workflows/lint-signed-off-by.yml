@@ -38,4 +38,5 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CHECK_LINK_TRAILERS: ${{ github.event_name == 'pull_request' }}
         run: scripts/check-signed-off-by.sh "$BASE_SHA" "$HEAD_SHA"

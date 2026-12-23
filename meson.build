@@ -542,6 +542,13 @@ if get_option('build-tests')
       protocol : 'tap',
       suite : 'scripts',
     )
+    test(
+      'check-link-trailers',
+      bats,
+      args : ['--tap', files('scripts/test/check-link-trailers.bats')],
+      protocol : 'tap',
+      suite : 'scripts',
+    )
   else
     message('bats not found, skipping tests for scripts/')
   endif
