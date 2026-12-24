@@ -200,6 +200,29 @@ DEFINE_TEST(depmod_search_order_external_last,
 		},
 	});
 
+#define EXTERNAL_BAD_LINE_ROOTFS TESTSUITE_ROOTFS "test-depmod/external-bad-line"
+#define EXTERNAL_BAD_LINE_LIB_MODULES \
+	EXTERNAL_BAD_LINE_ROOTFS MODULE_DIRECTORY "/" MODULES_UNAME
+static int depmod_external_bad_line(void)
+{
+	return EXEC_TOOL(depmod);
+}
+DEFINE_TEST(depmod_external_bad_line,
+	.description = "check if depmod ignores malformed external lines",
+	.config = {
+		[TC_UNAME_R] = MODULES_UNAME,
+		[TC_ROOTFS] = EXTERNAL_BAD_LINE_ROOTFS,
+	},
+	.output = {
+		.err = EXTERNAL_BAD_LINE_ROOTFS "/correct.txt",
+		.regex = true,
+		.files = (const struct keyval[]) {
+			{ EXTERNAL_BAD_LINE_LIB_MODULES "/correct-modules.dep",
+			  EXTERNAL_BAD_LINE_LIB_MODULES "/modules.dep" },
+			{ },
+		},
+	});
+
 #define SEARCH_ORDER_OVERRIDE_ROOTFS TESTSUITE_ROOTFS "test-depmod/search-order-override"
 #define SEARCH_ORDER_OVERRIDE_LIB_MODULES \
 	SEARCH_ORDER_OVERRIDE_ROOTFS MODULE_DIRECTORY "/" MODULES_UNAME

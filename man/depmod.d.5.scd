@@ -80,9 +80,10 @@ override _modulename_ _kernelversion_ _modulesubdirectory_
 	provided by the kernel.
 
 external _kernelversion_ _absolutemodulesdirectory_
-	This specifies a list of directories, which will be checked according to
-	the priorities in the *search* command. The order matters also, the
-	first directory has the higher priority.
+	This specifies a single external directory, given as an absolute path,
+	which will be checked according to the priorities in the *search*
+	command. The command can be repeated to add more directories. The order
+	matters also, the first listed directory has the highest priority.
 
 	The _kernelversion_ is a POSIX regular expression or \* wildcard, like
 	in the *override*.

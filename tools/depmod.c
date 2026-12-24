@@ -720,8 +720,11 @@ static int cfg_file_parse(struct cfg *cfg, const char *filename)
 		} else if (streq(cmd, "external")) {
 			const char *version = strtok_r(NULL, "\t ", &saveptr);
 			const char *dir = strtok_r(NULL, "\t ", &saveptr);
+			const char *extra = strtok_r(NULL, "\t ", &saveptr);
 
-			if (version == NULL || dir == NULL)
+			/* exactly one, absolute, directory per command */
+			if (version == NULL || dir == NULL || !path_is_absolute(dir) ||
+			    extra != NULL)
 				goto syntax_error;
 
 			if (!cfg_kernel_matches(cfg, version)) {
