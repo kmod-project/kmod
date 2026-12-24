@@ -8,6 +8,8 @@ modinfo - Show information about a Linux Kernel module
 
 *modinfo* [*-0*] [*-F* _field_] [*-k* _kernel_] _modulename_|_filename_
 
+*modinfo* *-J* [*-k* _kernel_] _modulename_|_filename_...
+
 *modinfo* *-V*
 
 *modinfo* *-h*
@@ -53,6 +55,21 @@ architecture.
 	Use the ASCII zero character to separate _field_ values, instead of a new
 	line. This is useful for scripts, since a new line can theoretically
 	appear inside a _field_.
+
+*-J*, *--json*
+	Print the information as a single JSON document: an array with one object
+	per module, in the order given on the command line. Modules which could
+	not be processed are omitted.
+
+	The object keys are the _field_ names, with filename always present. The
+	value is a string or, when a _field_ is present multiple times, an array
+	of strings. The parm _field_ is always an array of objects, one per module
+	parameter, each with a name and optional description and type strings.
+
+	Bytes which are not valid UTF-8 are replaced with U+FFFD.
+
+	This option cannot be combined with *--field*, its shortcuts listed below
+	or *--null*.
 
 *-a* *--author*, *-d* *--description*, *-l* *--license*, *-p* *--parameters*, *-n* *--filename*
 	These are shortcuts for the *--field* flag's author, description,

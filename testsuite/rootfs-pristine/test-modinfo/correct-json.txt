@@ -1,0 +1,1 @@
+^\[\{"filename":"/mod-simple\.ko"(,"(author":"Lucas De Marchi <demarchi@kernel\.org>|license":"GPL|description":"dummy test module)"){3}(,"[a-z_-]+":"[^"]*")*,"depends":""(,"[a-z_-]+":"[^"]*")*\}\]$

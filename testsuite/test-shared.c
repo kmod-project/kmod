@@ -19,6 +19,7 @@
 
 #include <shared/array.h>
 #include <shared/hash.h>
+#include <shared/json.h>
 #include <shared/strbuf.h>
 #include <shared/util.h>
 
@@ -929,5 +930,99 @@ static int test_backoff_time(void)
 }
 DEFINE_TEST(test_backoff_time,
 	    .description = "check implementation of get_backoff_delta_msec()");
+
+static int test_json_nesting(void)
+{
+	struct json *j = json_init();
+	const char *out;
+
+	TS_ASSERT(j != NULL);
+
+	json_array_begin(j, NULL);
+	json_object_begin(j, NULL);
+	json_object_end(j);
+	json_object_begin(j, NULL);
+	json_add_string(j, "a", "1");
+	json_array_begin(j, "b");
+	json_array_end(j);
+	json_array_begin(j, "c");
+	json_add_string(j, NULL, "2");
+	json_add_string_len(j, NULL, "345", 1);
+	json_array_end(j);
+	json_object_begin(j, "d");
+	json_add_string(j, "e", "");
+	json_object_end(j);
+	json_object_end(j);
+	json_array_end(j);
+
+	TS_ASSERT(json_finish(j, &out) == 0);
+	TS_ASSERT(streq(out, "[{},{\"a\":\"1\",\"b\":[],\"c\":[\"2\",\"3\"],"
+			     "\"d\":{\"e\":\"\"}}]"));
+	json_free(j);
+
+	return 0;
+}
+DEFINE_TEST(test_json_nesting,
+	    .description = "check nesting and separators of the json writer");
+
+static int test_json_escape(void)
+{
+	static const struct {
+		const char *val;
+		const char *res;
+	} teststr[] = {
+		// clang-format off
+		{ "/plain text\x7f", "\"/plain text\x7f\"" },
+		{ "a\"b\\c", "\"a\\\"b\\\\c\"" },
+		{ "\x01\t\n\x1f", "\"\\u0001\\u0009\\u000a\\u001f\"" },
+		/* valid UTF-8: 2, 3 and 4 byte sequences */
+		{ "\xc3\xa9\xe2\x82\xac\xf0\x9f\x90\xa7", "\"\xc3\xa9\xe2\x82\xac\xf0\x9f\x90\xa7\"" },
+		/* latin1, truncated sequence */
+		{ "\xe9t\xe9", "\"\\ufffdt\\ufffd\"" },
+		/* overlong, surrogate, above U+10FFFF */
+		{ "\xc0\xaf", "\"\\ufffd\\ufffd\"" },
+		{ "\xed\xa0\x80", "\"\\ufffd\\ufffd\\ufffd\"" },
+		{ "\xf4\x90\x80\x80", "\"\\ufffd\\ufffd\\ufffd\\ufffd\"" },
+		// clang-format on
+	};
+
+	for (size_t i = 0; i < ARRAY_SIZE(teststr); i++) {
+		struct json *j = json_init();
+		const char *out;
+
+		TS_ASSERT(j != NULL);
+		json_add_string(j, NULL, teststr[i].val);
+		TS_ASSERT(json_finish(j, &out) == 0);
+		TS_ASSERT(streq(out, teststr[i].res));
+		json_free(j);
+	}
+
+	return 0;
+}
+DEFINE_TEST(test_json_escape, .description = "check string escaping of the json writer");
+
+static int test_json_unbalanced(void)
+{
+	struct json *j = json_init();
+	const char *out;
+
+	TS_ASSERT(j != NULL);
+	json_array_begin(j, NULL);
+	TS_ASSERT(json_finish(j, &out) == -EINVAL);
+	json_free(j);
+
+	j = json_init();
+	TS_ASSERT(j != NULL);
+	json_array_end(j);
+	/* The error is sticky */
+	json_array_begin(j, NULL);
+	json_array_end(j);
+	TS_ASSERT(json_finish(j, &out) == -EINVAL);
+	json_free(j);
+
+	return 0;
+}
+DEFINE_TEST(test_json_unbalanced,
+	    .description = "check deferred error reporting of the json writer");
 
 TESTSUITE_MAIN();

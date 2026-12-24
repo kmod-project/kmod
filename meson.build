@@ -347,6 +347,8 @@ libshared = static_library(
     'shared/elf-note.h',
     'shared/hash.c',
     'shared/hash.h',
+    'shared/json.c',
+    'shared/json.h',
     'shared/macro.h',
     'shared/missing.h',
     'shared/strbuf.c',

@@ -1,0 +1,1 @@
+modinfo: ERROR: --json cannot be combined with --field, --null or the --author/--description/--license/--parameters/--filename options
