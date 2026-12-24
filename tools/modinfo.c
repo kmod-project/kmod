@@ -17,6 +17,7 @@
 #include <sys/stat.h>
 #include <sys/utsname.h>
 
+#include <shared/json.h>
 #include <shared/strbuf.h>
 #include <shared/util.h>
 
@@ -26,6 +27,7 @@
 
 static char separator = '\n';
 static const char *field;
+static struct json *json;
 
 struct param {
 	const char *name;
@@ -71,8 +73,15 @@ static void process_parm(enum parm_info parm_info, const char *value,
 {
 	const char *name;
 	int namelen;
-	const char *colon = strchr(value, ':');
+	const char *colon;
 
+	if (strlen(value) > INT_MAX) {
+		ERR("%s's value is longer than INT_MAX\n",
+		    parm_info == parm_desc ? "parm" : "parmtype");
+		return;
+	}
+
+	colon = strchr(value, ':');
 	if (colon == NULL) {
 		ERR("Missing ':' in value \"%s\"\n", value);
 		return;
@@ -105,6 +114,118 @@ static void print_line(const char *key, const char *value)
 	}
 }
 
+static struct kmod_list *find_key(const struct kmod_list *list, struct kmod_list *start,
+				  const char *key)
+{
+	for (struct kmod_list *l = start; l != NULL; l = kmod_list_next(list, l)) {
+		if (streq(kmod_module_info_get_key(l), key))
+			return l;
+	}
+
+	return NULL;
+}
+
+/* Add the value(s) for the key of @first, which is the first entry with said key */
+static void json_add_info(const struct kmod_list *list, struct kmod_list *first)
+{
+	const char *key = kmod_module_info_get_key(first);
+	struct kmod_list *l = find_key(list, kmod_list_next(list, first), key);
+
+	if (l == NULL) {
+		json_add_string(json, key, kmod_module_info_get_value(first));
+		return;
+	}
+
+	json_array_begin(json, key);
+	json_add_string(json, NULL, kmod_module_info_get_value(first));
+	for (; l != NULL; l = find_key(list, kmod_list_next(list, l), key))
+		json_add_string(json, NULL, kmod_module_info_get_value(l));
+	json_array_end(json);
+}
+
+static void json_add_params(const struct param *params, unsigned int params_count)
+{
+	/* The used entries are always at the front */
+	if (params_count == 0 || params[0].name == NULL)
+		return;
+
+	json_array_begin(json, "parm");
+	for (unsigned int i = 0; i < params_count && params[i].name != NULL; i++) {
+		const struct param *p = &params[i];
+
+		json_object_begin(json, NULL);
+		json_add_string_len(json, "name", p->name, p->namelen);
+		if (p->desc != NULL)
+			json_add_string(json, "description", p->desc);
+		if (p->type != NULL)
+			json_add_string(json, "type", p->type);
+		json_object_end(json);
+	}
+	json_array_end(json);
+}
+
+static int modinfo_json_do(struct kmod_module *mod)
+{
+	const char *filename = kmod_module_get_path(mod);
+	const bool is_builtin = filename == NULL;
+	struct kmod_list *l, *list = NULL;
+	struct param *params = NULL;
+	unsigned int params_count = 0;
+	int err;
+
+	err = kmod_module_get_info(mod, &list);
+	/* Old kernels do not have a file with information about built-in modules. */
+	if (err < 0 && !(is_builtin && err == -ENOENT)) {
+		ERR("could not get modinfo from '%s': %s\n", kmod_module_get_name(mod),
+		    strerror(-err));
+		return err;
+	}
+
+	kmod_list_foreach(l, list) {
+		const char *key = kmod_module_info_get_key(l);
+
+		if (streq(key, "parm") || streq(key, "parmtype"))
+			params_count++;
+	}
+
+	if (params_count) {
+		params = calloc(params_count, sizeof(*params));
+		if (params == NULL) {
+			kmod_module_info_free_list(list);
+			return -ENOMEM;
+		}
+	}
+
+	json_object_begin(json, NULL);
+	if (is_builtin)
+		json_add_string(json, "name", kmod_module_get_name(mod));
+	json_add_string(json, "filename", is_builtin ? "(builtin)" : filename);
+
+	kmod_list_foreach(l, list) {
+		const char *key = kmod_module_info_get_key(l);
+		const char *value = kmod_module_info_get_value(l);
+
+		/* Keys must be unique, so don't let the module override the ones above */
+		if (streq(key, "filename") || (is_builtin && streq(key, "name")))
+			continue;
+
+		if (streq(key, "parm"))
+			process_parm(parm_desc, value, params, params_count);
+		else if (streq(key, "parmtype"))
+			process_parm(parm_type, value, params, params_count);
+		else if (find_key(list, list, key) == l)
+			json_add_info(list, l);
+	}
+
+	json_add_params(params, params_count);
+	json_object_end(json);
+
+	free(params);
+	kmod_module_info_free_list(list);
+
+	return 0;
+}
+
 static int modinfo_do(struct kmod_module *mod)
 {
 	DECLARE_STRBUF_WITH_STACK(buf, 256);
@@ -114,8 +235,12 @@ static int modinfo_do(struct kmod_module *mod)
 	struct param *params = NULL;
 	unsigned int params_count = 0;
 	int err, is_builtin;
-	const char *filename = kmod_module_get_path(mod);
+	const char *filename;
 
+	if (json != NULL)
+		return modinfo_json_do(mod);
+
+	filename = kmod_module_get_path(mod);
 	is_builtin = (filename == NULL);
 
 	/* TODO: align builtin vs not wrt listing "name:" via kmod_module_get_info() */
@@ -222,11 +347,6 @@ static int modinfo_do(struct kmod_module *mod)
 			continue;
 		}
 
-		if (strlen(value) > INT_MAX) {
-			ERR("%s's value is longer than INT_MAX\n",
-			    parm_info == parm_desc ? "parm" : "parmtype");
-			continue;
-		}
 		process_parm(parm_info, value, params, params_count);
 	}
 
@@ -310,7 +430,7 @@ static int modinfo_alias_do(struct kmod_ctx *ctx, const char *alias)
 	return err;
 }
 
-static const char cmdopts_s[] = "adlpn0mF:k:b:Vh";
+static const char cmdopts_s[] = "adlpn0JmF:k:b:Vh";
 static const struct option cmdopts[] = {
 	{ "author", no_argument, NULL, 'a' },
 	{ "description", no_argument, NULL, 'd' },
@@ -318,6 +438,7 @@ static const struct option cmdopts[] = {
 	{ "parameters", no_argument, NULL, 'p' },
 	{ "filename", no_argument, NULL, 'n' },
 	{ "null", no_argument, NULL, '0' },
+	{ "json", no_argument, NULL, 'J' },
 	{ "modname", no_argument, NULL, 'm' },
 	{ "field", required_argument, NULL, 'F' },
 	{ "set-version", required_argument, NULL, 'k' },
@@ -338,6 +459,7 @@ static void help(void)
 	       "\t-p, --parameters            Print only 'parm'\n"
 	       "\t-n, --filename              Print only 'filename'\n"
 	       "\t-0, --null                  Use \\0 instead of \\n\n"
+	       "\t-J, --json                  Print all information as JSON\n"
 	       "\t-m, --modname               Handle argument as module name instead of alias or filename\n"
 	       "\t-F, --field FIELD           Print only provided FIELD\n"
 	       "\t-k, --set-version VERSION   Use VERSION instead of $(uname -r)\n"
@@ -368,6 +490,7 @@ static int do_modinfo(int argc, char *argv[])
 	const char *root = NULL;
 	const char *null_config = NULL;
 	bool arg_is_modname = false;
+	bool use_json = false;
 	int i, err, c;
 
 	opterr = 0;
@@ -390,6 +513,9 @@ static int do_modinfo(int argc, char *argv[])
 			break;
 		case '0':
 			separator = '\0';
+			break;
+		case 'J':
+			use_json = true;
 			break;
 		case 'm':
 			arg_is_modname = true;
@@ -417,6 +543,11 @@ static int do_modinfo(int argc, char *argv[])
 			ERR("unexpected getopt_long() value '%c'.\n", c);
 			return EXIT_FAILURE;
 		}
+	}
+
+	if (use_json && (field != NULL || separator == '\0')) {
+		ERR("--json cannot be combined with --field, --null or the --author/--description/--license/--parameters/--filename options\n");
+		return EXIT_FAILURE;
 	}
 
 	if (optind >= argc) {
@@ -453,6 +584,16 @@ static int do_modinfo(int argc, char *argv[])
 		return EXIT_FAILURE;
 	}
 
+	if (use_json) {
+		json = json_init();
+		if (json == NULL) {
+			ERR("could not create JSON output: %s\n", strerror(ENOMEM));
+			kmod_unref(ctx);
+			return EXIT_FAILURE;
+		}
+		json_array_begin(json, NULL);
+	}
+
 	err = 0;
 	for (i = optind; i < argc; i++) {
 		const char *name = argv[i];
@@ -467,6 +608,21 @@ static int do_modinfo(int argc, char *argv[])
 
 		if (r < 0)
 			err = r;
+	}
+
+	if (use_json) {
+		const char *out;
+		int r;
+
+		json_array_end(json);
+		r = json_finish(json, &out);
+		if (r < 0) {
+			ERR("could not create JSON output: %s\n", strerror(-r));
+			err = r;
+		} else {
+			puts(out);
+		}
+		json_free(json);
 	}
 
 	kmod_unref(ctx);

@@ -94,4 +94,69 @@ DEFINE_TEST(test_modinfo_builtin,
 		.out = TESTSUITE_ROOTFS "test-modinfo/correct-builtin.txt",
 	});
 
+/*
+ * The modules are built against the local kernel headers, so the vermagic, build-id and
+ * even the order of the fields varies. Hence the use of regex.
+ */
+static int test_modinfo_json(void)
+{
+	return EXEC_TOOL(modinfo, "--json", "/mod-simple.ko");
+}
+DEFINE_TEST(test_modinfo_json,
+	.description = "check the json output of modinfo",
+	.config = {
+		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-modinfo/",
+	},
+	.output = {
+		.out = TESTSUITE_ROOTFS "test-modinfo/correct-json.txt",
+		.regex = true,
+	});
+
+static int test_modinfo_json_multiple(void)
+{
+	return EXEC_TOOL(modinfo, "--json", "/mod-simple.ko", "/mod-fake-cciss.ko");
+}
+DEFINE_TEST(test_modinfo_json_multiple,
+	.description = "check the json output of modinfo for multiple modules and repeated fields",
+	.config = {
+		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-modinfo/",
+	},
+	.output = {
+		.out = TESTSUITE_ROOTFS "test-modinfo/correct-json-multiple.txt",
+		.regex = true,
+	});
+
+static int test_modinfo_json_builtin(void)
+{
+	return EXEC_TOOL(modinfo, "--json", "intel_uncore");
+}
+DEFINE_TEST(test_modinfo_json_builtin,
+	.description = "check the json output of modinfo for builtin module",
+	.config = {
+		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-modinfo/builtin",
+		[TC_UNAME_R] = "6.11.0",
+	},
+	.output = {
+		.out = TESTSUITE_ROOTFS "test-modinfo/correct-json-builtin.txt",
+	});
+
+#define DEFINE_MODINFO_JSON_REJECT_TEST(_name, ...)                                 \
+	static int test_modinfo_json_reject_##_name(void)                           \
+	{                                                                           \
+		return EXEC_TOOL(modinfo, "--json", __VA_ARGS__, "/mod-simple.ko"); \
+	}                                                                           \
+	DEFINE_TEST(test_modinfo_json_reject_##_name, \
+	.description = "check that modinfo rejects --json with " #_name, \
+	.config = { \
+		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-modinfo/", \
+	}, \
+	.output = { \
+		.err = TESTSUITE_ROOTFS "test-modinfo/correct-json-reject.txt", \
+	}, \
+	.expected_fail = true)
+
+DEFINE_MODINFO_JSON_REJECT_TEST(field, "--field", "author");
+DEFINE_MODINFO_JSON_REJECT_TEST(parameters, "--parameters");
+DEFINE_MODINFO_JSON_REJECT_TEST(null, "--null");
+
 TESTSUITE_MAIN();

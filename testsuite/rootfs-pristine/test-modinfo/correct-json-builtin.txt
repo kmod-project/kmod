@@ -1,0 +1,1 @@
+[{"name":"intel_uncore","filename":"(builtin)","license":"GPL","file":"arch/x86/events/intel/intel-uncore","description":"Support for Intel uncore performance events","parm":[{"name":"uncore_no_discover","description":"Don't enable the Intel uncore PerfMon discovery mechanism (default: enable the discovery mechanism).","type":"bool"}]}]

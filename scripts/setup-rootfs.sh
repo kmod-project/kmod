@@ -126,6 +126,7 @@ map=(
     ["test-depmod/another-moddir/foobar/4.4.4/kernel/"]="mod-simple.ko"
     ["test-depmod/another-moddir/foobar2/4.4.4/kernel/"]="mod-simple.ko"
     # TODO: add cross-compiled modules to the test
+    ["test-modinfo/mod-fake-cciss.ko"]="mod-fake-cciss.ko"
     ["test-modinfo/mod-simple.ko"]="mod-simple.ko"
     ["test-modinfo/mod-simple-sha1.ko"]="mod-simple.ko"
     ["test-modinfo/mod-simple-sha256.ko"]="mod-simple.ko"
