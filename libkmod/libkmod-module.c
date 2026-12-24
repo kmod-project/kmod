@@ -1925,7 +1925,14 @@ KMOD_EXPORT int kmod_module_get_info(const struct kmod_module *mod,
 {
 	char **strings;
 	int i, count, ret = -ENOMEM;
-	struct kmod_signature_info *sig_info = NULL;
+	struct kmod_signature_info sig_info;
+	/*
+	 * Holds the signer, key id, hash name and raw signature. The signature
+	 * dominates: 256 bytes for RSA-2048 and 512 for RSA-4096, with the rest
+	 * adding up to about 100. Bigger ones, like ML-DSA with 2420 bytes or
+	 * more, end up on the heap.
+	 */
+	DECLARE_STRBUF_WITH_STACK(sig_buf, 1024);
 
 	if (mod == NULL || list == NULL)
 		return -ENOENT;
@@ -1986,40 +1993,40 @@ KMOD_EXPORT int kmod_module_get_info(const struct kmod_module *mod,
 		}
 	}
 
-	if (mod->file && kmod_module_signature_info(mod->file, &sig_info)) {
+	if (mod->file && kmod_module_signature_info(mod->file, &sig_buf, &sig_info)) {
 		struct kmod_list *n;
 
 		n = kmod_module_info_append(list, "sig_id", strlen("sig_id"),
-					    sig_info->id_type, strlen(sig_info->id_type));
+					    sig_info.id_type, strlen(sig_info.id_type));
 		if (n == NULL)
 			goto list_error;
 		count++;
 
 		n = kmod_module_info_append(list, "signer", strlen("signer"),
-					    sig_info->signer, sig_info->signer_len);
+					    sig_info.signer, sig_info.signer_len);
 		if (n == NULL)
 			goto list_error;
 		count++;
 
 		n = kmod_module_info_append_hex(list, "sig_key", strlen("sig_key"),
-						sig_info->key_id, sig_info->key_id_len);
+						sig_info.key_id, sig_info.key_id_len);
 		if (n == NULL)
 			goto list_error;
 		count++;
 
 		n = kmod_module_info_append(list, "sig_hashalgo", strlen("sig_hashalgo"),
-					    sig_info->hash_algo,
-					    strlen(sig_info->hash_algo));
+					    sig_info.hash_algo,
+					    strlen(sig_info.hash_algo));
 		if (n == NULL)
 			goto list_error;
 		count++;
 
 		/*
-		 * Omit sig_info->algo for now, as these
+		 * Omit sig_info.algo for now, as these
 		 * are currently constant.
 		 */
 		n = kmod_module_info_append_hex(list, "signature", strlen("signature"),
-						sig_info->sig, sig_info->sig_len);
+						sig_info.sig, sig_info.sig_len);
 
 		if (n == NULL)
 			goto list_error;
@@ -2028,9 +2035,6 @@ KMOD_EXPORT int kmod_module_get_info(const struct kmod_module *mod,
 	ret = count;
 
 list_error:
-	/* aux structures freed in normal case also */
-	free(sig_info);
-
 	if (ret < 0) {
 		kmod_module_info_free_list(*list);
 		*list = NULL;

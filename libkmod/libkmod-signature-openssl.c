@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include <shared/elf-note.h>
+#include <shared/strbuf.h>
 #include <shared/util.h>
 
 #include "libkmod-internal-signature.h"
@@ -88,9 +89,8 @@ static const char *x509_name_to_str(X509_NAME *name)
 }
 
 bool kmod_fill_pkcs7_openssl(const char *mem, off_t size, size_t sig_len,
-			     struct kmod_signature_info **out_sig_info)
+			     struct strbuf *buf, struct kmod_signature_info *sig_info)
 {
-	struct kmod_signature_info *sig_info;
 	char *p;
 	const char *pkcs7_raw;
 	PKCS7 *pkcs7;
@@ -133,7 +133,7 @@ bool kmod_fill_pkcs7_openssl(const char *mem, off_t size, size_t sig_len,
 	is = si->issuer_and_serial;
 
 	/* Calculate the total length */
-	total_len = sizeof(struct kmod_signature_info);
+	total_len = 0;
 
 	/* signer */
 	issuer_str = x509_name_to_str(is->issuer);
@@ -160,13 +160,15 @@ bool kmod_fill_pkcs7_openssl(const char *mem, off_t size, size_t sig_len,
 	sig = si->enc_digest;
 	total_len += sym_ASN1_STRING_length(sig);
 
-	sig_info = calloc(1, total_len);
-	if (sig_info == NULL)
+	/*
+	 * Reserve everything upfront, so the storage does not move while we
+	 * point into it.
+	 */
+	if (!strbuf_reserve_extra(buf, total_len))
 		goto err1;
 
-	p = (char *)sig_info;
-
-	p += sizeof(struct kmod_signature_info);
+	p = buf->bytes;
+	memset(sig_info, 0, sizeof(*sig_info));
 
 	/* signer */
 	if (issuer_str != NULL) {
@@ -189,7 +191,7 @@ bool kmod_fill_pkcs7_openssl(const char *mem, off_t size, size_t sig_len,
 
 	hash_algo_len = sym_OBJ_obj2txt(p, hash_algo_len + 1, o, 0);
 	if (hash_algo_len < 0)
-		goto err2;
+		goto err1;
 	p += hash_algo_len;
 
 	*p = '\0';
@@ -204,12 +206,8 @@ bool kmod_fill_pkcs7_openssl(const char *mem, off_t size, size_t sig_len,
 	sym_BN_free(sno_bn);
 	sym_PKCS7_free(pkcs7);
 
-	*out_sig_info = sig_info;
-
 	return true;
 
-err2:
-	free(sig_info);
 err1:
 	sym_BN_free(sno_bn);
 err:
