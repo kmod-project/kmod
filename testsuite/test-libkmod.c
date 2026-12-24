@@ -115,6 +115,7 @@ static int test_insert(void)
 {
 	struct kmod_ctx *ctx;
 	struct kmod_module *mod;
+	struct stat st;
 	int err;
 
 	ctx = kmod_new(NULL, &null_config);
@@ -125,6 +126,11 @@ static int test_insert(void)
 
 	err = kmod_module_insert_module(mod, 0, NULL);
 	TS_ASSERT(err == 0);
+
+	TS_ASSERT(kmod_module_get_refcnt(mod) == 0);
+	TS_ASSERT(stat("/sys/module/mod_simple/holders", &st) == 0);
+	TS_ASSERT(S_ISDIR(st.st_mode));
+	TS_ASSERT(kmod_module_get_holders(mod) == NULL);
 
 	kmod_module_unref(mod);
 	kmod_unref(ctx);
@@ -148,10 +154,13 @@ static int test_remove(void)
 	ctx = kmod_new(NULL, &null_config);
 	TS_ASSERT(ctx != NULL);
 
-	err = kmod_module_new_from_name(ctx, "mod-simple", &mod_simple);
+	err = kmod_module_new_from_path(ctx, "/mod-simple.ko", &mod_simple);
 	TS_ASSERT(err == 0);
 
 	err = kmod_module_new_from_name(ctx, "bla", &mod_bla);
+	TS_ASSERT(err == 0);
+
+	err = kmod_module_insert_module(mod_simple, 0, NULL);
 	TS_ASSERT(err == 0);
 
 	err = kmod_module_remove_module(mod_simple, 0);
@@ -170,8 +179,10 @@ DEFINE_TEST(
 	test_remove, .description = "test if libkmod's remove_module returns ok",
 	.config = {
 		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/remove/",
-		[TC_DELETE_MODULE_RETCODES] = "mod-simple:0:0:bla:-1:" STRINGIFY(ENOENT),
-	});
+		[TC_INIT_MODULE_RETCODES] = "",
+		[TC_DELETE_MODULE_RETCODES] = "bla:-1:" STRINGIFY(ENOENT),
+	},
+	.modules_loaded = "");
 
 static int test_remove2(void)
 {
@@ -206,6 +217,125 @@ DEFINE_TEST(test_remove2,
 		    [TC_INIT_MODULE_RETCODES] = "",
 		    [TC_DELETE_MODULE_RETCODES] = "mod_simple:0:0" STRINGIFY(ENOENT),
 	    });
+
+static int test_remove_not_loaded(void)
+{
+	struct kmod_ctx *ctx;
+	struct kmod_module *mod;
+	int err;
+
+	ctx = kmod_new(NULL, &null_config);
+	TS_ASSERT(ctx != NULL);
+
+	err = kmod_module_new_from_name(ctx, "mod-simple", &mod);
+	TS_ASSERT(err == 0);
+
+	err = kmod_module_remove_module(mod, 0);
+	TS_ASSERT(err == -ENOENT);
+
+	kmod_module_unref(mod);
+	kmod_unref(ctx);
+
+	return 0;
+}
+DEFINE_TEST(test_remove_not_loaded,
+	    .description = "test if libkmod's remove_module fails for a module not loaded",
+	    .config = {
+		    [TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/new-from-name/",
+		    [TC_DELETE_MODULE_RETCODES] = "",
+	    });
+
+static int write_refcnt(const char *refcnt)
+{
+	FILE *f;
+
+	f = fopen("/sys/module/mod_simple/refcnt", "we");
+	TS_ASSERT(f != NULL);
+	TS_ASSERT(fputs(refcnt, f) >= 0);
+	TS_ASSERT(fclose(f) == 0);
+
+	return 0;
+}
+
+static int test_remove_refcnt(void)
+{
+	struct kmod_ctx *ctx;
+	struct kmod_module *mod;
+	int err;
+
+	ctx = kmod_new(NULL, &null_config);
+	TS_ASSERT(ctx != NULL);
+
+	err = kmod_module_new_from_path(ctx, "/mod-simple.ko", &mod);
+	TS_ASSERT(err == 0);
+
+	err = kmod_module_insert_module(mod, 0, NULL);
+	TS_ASSERT(err == 0);
+
+	TS_ASSERT(write_refcnt("1\n") == 0);
+	err = kmod_module_remove_module(mod, 0);
+	TS_ASSERT(err == -EWOULDBLOCK);
+	TS_ASSERT(kmod_module_get_initstate(mod) == KMOD_MODULE_LIVE);
+	TS_ASSERT(kmod_module_get_refcnt(mod) == 1);
+
+	TS_ASSERT(write_refcnt("0\n") == 0);
+	err = kmod_module_remove_module(mod, 0);
+	TS_ASSERT(err == 0);
+
+	kmod_module_unref(mod);
+	kmod_unref(ctx);
+
+	return 0;
+}
+DEFINE_TEST(test_remove_refcnt,
+	.description = "test if libkmod's remove_module fails while refcnt is not zero",
+	.config = {
+		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/remove-refcnt/",
+		[TC_INIT_MODULE_RETCODES] = "",
+		[TC_DELETE_MODULE_RETCODES] = "",
+	},
+	.modules_loaded = "");
+
+static int test_remove_holders(void)
+{
+	static const char *const holder = "/sys/module/mod_simple/holders/mod_foo";
+	struct kmod_ctx *ctx;
+	struct kmod_module *mod;
+	struct stat st;
+	int err;
+
+	ctx = kmod_new(NULL, &null_config);
+	TS_ASSERT(ctx != NULL);
+
+	err = kmod_module_new_from_path(ctx, "/mod-simple.ko", &mod);
+	TS_ASSERT(err == 0);
+
+	err = kmod_module_insert_module(mod, 0, NULL);
+	TS_ASSERT(err == 0);
+
+	TS_ASSERT(mkdir(holder, 0755) == 0);
+	err = kmod_module_remove_module(mod, 0);
+	TS_ASSERT(err == -EWOULDBLOCK);
+	TS_ASSERT(kmod_module_get_initstate(mod) == KMOD_MODULE_LIVE);
+	TS_ASSERT(stat(holder, &st) == 0);
+
+	TS_ASSERT(rmdir(holder) == 0);
+	err = kmod_module_remove_module(mod, 0);
+	TS_ASSERT(err == 0);
+
+	kmod_module_unref(mod);
+	kmod_unref(ctx);
+
+	return 0;
+}
+DEFINE_TEST(test_remove_holders,
+	.description = "test if libkmod's remove_module fails while there are holders",
+	.config = {
+		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-libkmod/remove-holders/",
+		[TC_INIT_MODULE_RETCODES] = "",
+		[TC_DELETE_MODULE_RETCODES] = "",
+	},
+	.modules_loaded = "");
 
 static int from_name(void)
 {

@@ -142,12 +142,19 @@ static int create_sysfs_files(const char *modname)
 	char buf[PATH_MAX];
 	const char *sysfsmod = "/sys/module/";
 	int len = strlen(sysfsmod);
+	int err;
 
 	memcpy(buf, sysfsmod, len);
 	strcpy(buf + len, modname);
 	len += strlen(modname);
 
-	assert(mkdir_p(buf, len, 0755) >= 0);
+	strcpy(buf + len, "/holders");
+	assert(mkdir_p(buf, strlen(buf), 0755) >= 0);
+
+	strcpy(buf + len, "/refcnt");
+	err = write_one_line_file(buf, "0\n");
+	if (err < 0)
+		return err;
 
 	strcpy(buf + len, "/initstate");
 	return write_one_line_file(buf, "live\n");

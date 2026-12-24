@@ -47,10 +47,11 @@ enum test_config {
 	 *
 	 *        modname:return-code:err-code
 	 *
-	 * When this variable is used, all calls to init_module() are trapped
-	 * and by default the return code is 0. In other words, they fake
-	 * "success" for all modules, except the ones in the list above, for
-	 * which the return codes are used.
+	 * When this variable is used, all calls to delete_module() are trapped
+	 * and by default they mimic the kernel, based on /sys/module/<modname>:
+	 * fail with ENOENT if the module is not loaded, EWOULDBLOCK if it has a
+	 * non-zero refcnt or any holders, otherwise remove it and return 0. For
+	 * the modules in the list above the return codes are used instead.
 	 */
 	TC_DELETE_MODULE_RETCODES,
 

@@ -175,8 +175,50 @@ fail:
 }
 
 /*
- * Default behavior is to exit successfully. If this is not the intended
- * behavior, set TESTSUITE_DELETE_MODULE_RETCODES env var.
+ * Check if the module can be removed, returning the same errors as the kernel.
+ * Builtin modules have no refcnt, so they are reported as not loaded.
+ */
+static int check_module_unused(const char *modname)
+{
+	char path[PATH_MAX];
+	struct dirent *entry;
+	long refcnt;
+	DIR *dir;
+	int fd, err;
+
+	snprintf(path, sizeof(path), "/sys/module/%s/refcnt", modname);
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return -errno;
+
+	err = read_str_long(fd, &refcnt, 10);
+	close(fd);
+	if (err < 0)
+		return err;
+	if (refcnt != 0)
+		return -EWOULDBLOCK;
+
+	snprintf(path, sizeof(path), "/sys/module/%s/holders", modname);
+	dir = opendir(path);
+	if (dir == NULL)
+		return -errno;
+
+	while ((entry = readdir(dir)) != NULL) {
+		if (streq(entry->d_name, ".") || streq(entry->d_name, ".."))
+			continue;
+
+		err = -EWOULDBLOCK;
+		break;
+	}
+	closedir(dir);
+
+	return err;
+}
+
+/*
+ * Default behavior is to try to mimic delete_module behavior inside the kernel.
+ * If this is not the intended behavior, set TESTSUITE_DELETE_MODULE_RETCODES
+ * env var.
  */
 TS_EXPORT long delete_module(const char *name, unsigned int flags);
 
@@ -189,8 +231,13 @@ long delete_module(const char *modname, _maybe_unused_ unsigned int flags)
 
 	init_retcodes();
 	mod = find_module(modules, modname);
-	if (mod == NULL)
-		return 0;
+	if (mod == NULL) {
+		ret = check_module_unused(modname);
+		if (ret < 0) {
+			errno = -ret;
+			return -1;
+		}
+	}
 
 	if (!strbuf_pushchars(&buf, "/sys/module/") || !strbuf_pushchars(&buf, modname)) {
 		errno = ENOMEM;
@@ -200,6 +247,9 @@ long delete_module(const char *modname, _maybe_unused_ unsigned int flags)
 	ret = remove_directory(strbuf_str(&buf));
 	if (ret != 0)
 		return ret;
+
+	if (mod == NULL)
+		return 0;
 
 	errno = mod->errcode;
 

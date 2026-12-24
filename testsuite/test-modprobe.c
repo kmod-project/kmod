@@ -565,4 +565,33 @@ DEFINE_TEST(modprobe_install_cmd_softdep,
 		.out = TESTSUITE_ROOTFS "test-modprobe/install-cmd-softdep/correct.txt",
 	});
 
+static int modprobe_remove(void)
+{
+	return EXEC_TOOL(modprobe, "-r", "mod-simple");
+}
+DEFINE_TEST(modprobe_remove,
+	.description = "check if modprobe -r removes an unused module",
+	.config = {
+		[TC_UNAME_R] = "4.4.4",
+		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-modprobe/remove",
+		[TC_DELETE_MODULE_RETCODES] = "",
+	},
+	.modules_loaded = "",
+	);
+
+static int modprobe_remove_wait_in_use(void)
+{
+	return EXEC_TOOL(modprobe, "-r", "--wait", "10", "mod-simple");
+}
+DEFINE_TEST(modprobe_remove_wait_in_use,
+	.description = "check if modprobe -r --wait gives up on a module that stays in use",
+	.expected_fail = true,
+	.config = {
+		[TC_UNAME_R] = "4.4.4",
+		[TC_ROOTFS] = TESTSUITE_ROOTFS "test-modprobe/remove-in-use",
+		[TC_DELETE_MODULE_RETCODES] = "",
+	},
+	.modules_loaded = "mod-simple",
+	);
+
 TESTSUITE_MAIN();
