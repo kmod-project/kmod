@@ -79,12 +79,8 @@ struct module_signature {
 
 static bool fill_default(const char *mem, off_t size,
 			 const struct module_signature *modsig, size_t sig_len,
-			 struct kmod_signature_info **out_sig_info)
+			 struct kmod_signature_info *sig_info)
 {
-	struct kmod_signature_info *sig_info = calloc(1, sizeof(*sig_info));
-	if (sig_info == NULL)
-		return false;
-
 	size -= sig_len;
 	sig_info->sig = mem + size;
 	sig_info->sig_len = sig_len;
@@ -99,20 +95,14 @@ static bool fill_default(const char *mem, off_t size,
 
 	sig_info->hash_algo = pkey_hash_algo[modsig->hash];
 
-	*out_sig_info = sig_info;
-
 	return true;
 }
 
 static bool kmod_fill_pkcs7_dummy(const char *mem, off_t size, size_t sig_len,
-				  struct kmod_signature_info **out_sig_info)
+				  struct kmod_signature_info *sig_info)
 {
-	struct kmod_signature_info *sig_info = calloc(1, sizeof(*sig_info));
-	if (sig_info == NULL)
-		return false;
-
+	memset(sig_info, 0, sizeof(*sig_info));
 	sig_info->hash_algo = "unknown";
-	*out_sig_info = sig_info;
 	return true;
 }
 
@@ -129,8 +119,12 @@ static bool kmod_fill_pkcs7_dummy(const char *mem, off_t size, size_t sig_len,
  * [ SIG_MAGIC               ]
  */
 
-bool kmod_module_signature_info(const struct kmod_file *file,
-				struct kmod_signature_info **sig_info)
+/*
+ * @buf must be empty and is only used as storage. On success @sig_info may point into it,
+ * as well as into the contents of @file, so it must not outlive either of them.
+ */
+bool kmod_module_signature_info(const struct kmod_file *file, struct strbuf *buf,
+				struct kmod_signature_info *sig_info)
 {
 	const char *mem;
 	const void *contents;
@@ -168,9 +162,9 @@ bool kmod_module_signature_info(const struct kmod_file *file,
 
 	switch (modsig.id_type) {
 	case PKEY_ID_PKCS7:
-		ret = kmod_fill_pkcs7_openssl(mem, size, sig_len, sig_info);
+		ret = kmod_fill_pkcs7_openssl(mem, size, sig_len, buf, sig_info);
 		if (!ret)
-			ret = kmod_fill_pkcs7_mbedtls(mem, size, sig_len, sig_info);
+			ret = kmod_fill_pkcs7_mbedtls(mem, size, sig_len, buf, sig_info);
 		if (!ret)
 			ret = kmod_fill_pkcs7_dummy(mem, size, sig_len, sig_info);
 		break;
@@ -180,7 +174,7 @@ bool kmod_module_signature_info(const struct kmod_file *file,
 	}
 
 	if (ret)
-		(*sig_info)->id_type = pkey_id_type[modsig.id_type];
+		sig_info->id_type = pkey_id_type[modsig.id_type];
 
 	return ret;
 }

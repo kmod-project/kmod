@@ -168,6 +168,7 @@ _must_check_ _nonnull_all_ int kmod_elf_strip(const struct kmod_elf *elf, unsign
 _must_check_ _nonnull_all_ int kmod_elf_get_section(const struct kmod_elf *elf, const char *section, uint64_t *sec_off, uint64_t *sec_size);
 
 /* libkmod-signature.c */
+struct strbuf;
 struct kmod_signature_info {
 	const char *signer;
 	size_t signer_len;
@@ -177,7 +178,7 @@ struct kmod_signature_info {
 	const char *sig;
 	size_t sig_len;
 };
-_must_check_ _nonnull_all_ bool kmod_module_signature_info(const struct kmod_file *file, struct kmod_signature_info **sig_info);
+_must_check_ _nonnull_all_ bool kmod_module_signature_info(const struct kmod_file *file, struct strbuf *buf, struct kmod_signature_info *sig_info);
 
 /* libkmod-builtin.c */
 _nonnull_all_ ssize_t kmod_builtin_get_modinfo(struct kmod_ctx *ctx, const char *modname, char ***modinfo);

@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include <shared/elf-note.h>
+#include <shared/strbuf.h>
 #include <shared/util.h>
 
 #include "libkmod-internal-signature.h"
@@ -67,9 +68,8 @@ static int to_hash_algo(const mbedtls_pkcs7_buf *oid)
 }
 
 bool kmod_fill_pkcs7_mbedtls(const char *mem, off_t size, size_t sig_len,
-			     struct kmod_signature_info **out_sig_info)
+			     struct strbuf *buf, struct kmod_signature_info *sig_info)
 {
-	struct kmod_signature_info *sig_info;
 	char *p;
 	const struct mbedtls_pkcs7_signed_data *signed_data;
 	const struct mbedtls_pkcs7_signer_info *signers;
@@ -98,7 +98,7 @@ bool kmod_fill_pkcs7_mbedtls(const char *mem, off_t size, size_t sig_len,
 		goto err;
 
 	/* Calculate the total length */
-	total_len = sizeof(struct kmod_signature_info);
+	total_len = 0;
 
 	/* signer */
 	total_len += signers->MBEDTLS_PRIVATE(issuer).val.len;
@@ -111,13 +111,15 @@ bool kmod_fill_pkcs7_mbedtls(const char *mem, off_t size, size_t sig_len,
 	/* sig */
 	total_len += signers->MBEDTLS_PRIVATE(sig).len;
 
-	sig_info = calloc(1, total_len);
-	if (sig_info == NULL)
+	/*
+	 * Reserve everything upfront, so the storage does not move while we
+	 * point into it.
+	 */
+	if (!strbuf_reserve_extra(buf, total_len))
 		goto err;
 
-	p = (char *)sig_info;
-
-	p += sizeof(struct kmod_signature_info);
+	p = buf->bytes;
+	memset(sig_info, 0, sizeof(*sig_info));
 
 	/* signer */
 	sig_info->signer = p;
@@ -143,7 +145,6 @@ bool kmod_fill_pkcs7_mbedtls(const char *mem, off_t size, size_t sig_len,
 	memcpy(p, signers->MBEDTLS_PRIVATE(sig).p, sig_info->sig_len);
 
 	sym_mbedtls_pkcs7_free(&pkcs7);
-	*out_sig_info = sig_info;
 
 	return true;
 
