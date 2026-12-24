@@ -1,0 +1,5 @@
+depmod: ERROR: .*/depmod\.d/external\.conf:1: ignoring bad line starting with 'external'
+depmod: ERROR: .*/depmod\.d/external\.conf:2: ignoring bad line starting with 'external'
+depmod: WARNING: could not open modules\.order at .*
+depmod: WARNING: could not open modules\.builtin at .*
+depmod: WARNING: could not open modules\.builtin\.modinfo at .*
