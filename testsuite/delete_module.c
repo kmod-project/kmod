@@ -174,6 +174,13 @@ fail:
 	return -1;
 }
 
+static int sysfs_directory(struct strbuf *buf, const char *modname)
+{
+	if (!strbuf_pushchars(buf, "/sys/module/") || !strbuf_pushchars(buf, modname))
+		return -ENOMEM;
+	return 0;
+}
+
 /*
  * Default behavior is to exit successfully. If this is not the intended
  * behavior, set TESTSUITE_DELETE_MODULE_RETCODES env var.
@@ -192,8 +199,9 @@ long delete_module(const char *modname, _maybe_unused_ unsigned int flags)
 	if (mod == NULL)
 		return 0;
 
-	if (!strbuf_pushchars(&buf, "/sys/module/") || !strbuf_pushchars(&buf, modname)) {
-		errno = ENOMEM;
+	ret = sysfs_directory(&buf, modname);
+	if (ret < 0) {
+		errno = -ret;
 		return -1;
 	}
 

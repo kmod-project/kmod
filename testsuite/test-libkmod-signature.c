@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <libkmod/libkmod-internal-signature.h>
+#include <libkmod/libkmod-signature.c>
 
 #include "testsuite.h"
 

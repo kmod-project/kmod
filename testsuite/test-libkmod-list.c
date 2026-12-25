@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include <libkmod/libkmod-internal.h>
+#include <libkmod/libkmod-list.c>
 
 #include "testsuite.h"
 

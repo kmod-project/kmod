@@ -28,6 +28,7 @@
 #include <sys/utsname.h>
 
 #include <shared/util.h>
+#include <shared/strbuf.h>
 
 /* kmod_elf_get_section() is not exported, we need the private header */
 #include <libkmod/libkmod-internal.h>
@@ -44,7 +45,6 @@ struct mod {
 
 static struct mod *modules;
 static bool need_init = true;
-static struct kmod_ctx *ctx;
 
 static void parse_retcodes(struct mod **_modules, const char *s)
 {
@@ -137,20 +137,27 @@ finish:
 	return r;
 }
 
+static int sysfs_directory(struct strbuf *buf, const char *modname)
+{
+	if (!strbuf_pushchars(buf, "/sys/module/") || !strbuf_pushchars(buf, modname))
+		return -ENOMEM;
+	return 0;
+}
+
 static int create_sysfs_files(const char *modname)
 {
-	char buf[PATH_MAX];
-	const char *sysfsmod = "/sys/module/";
-	int len = strlen(sysfsmod);
+	DECLARE_STRBUF_WITH_STACK(buf, PATH_MAX);
+	int ret;
 
-	memcpy(buf, sysfsmod, len);
-	strcpy(buf + len, modname);
-	len += strlen(modname);
+	ret = sysfs_directory(&buf, modname);
+	if (ret < 0)
+		return ret;
 
-	assert(mkdir_p(buf, len, 0755) >= 0);
+	assert(mkdir_p(strbuf_str(&buf), strbuf_used(&buf), 0755) >= 0);
 
-	strcpy(buf + len, "/initstate");
-	return write_one_line_file(buf, "live\n");
+	if (!strbuf_pushchars(&buf, "/initstate"))
+		return -ENOMEM;
+	return write_one_line_file(strbuf_str(&buf), "live\n");
 }
 
 static struct mod *find_module(struct mod *_modules, const char *modname)
@@ -179,36 +186,72 @@ static void init_retcodes(void)
 			S_TC_INIT_MODULE_RETCODES);
 	}
 
-	ctx = kmod_new(NULL, NULL);
-
 	parse_retcodes(&modules, s);
 }
 
-static inline bool module_is_inkernel(const char *modname)
+static inline bool module_is_live(const char *modname)
 {
-	struct kmod_module *mod;
-	int state;
-	bool ret;
+	DECLARE_STRBUF_WITH_STACK(buf, PATH_MAX);
+	char read_buf[32];
+	int fd, ret;
 
-	if (kmod_module_new_from_name(ctx, modname, &mod) < 0)
+	/*
+	 * The initstate file will be missing for built-in modules, although then the
+	 * directory should exist.
+	 */
+
+	ret = sysfs_directory(&buf, modname);
+	if (ret < 0)
 		return false;
 
-	state = kmod_module_get_initstate(mod);
+	if (!strbuf_pushchars(&buf, "/initstate"))
+		return false;
 
-	if (state == KMOD_MODULE_LIVE || state == KMOD_MODULE_BUILTIN)
-		ret = true;
-	else
-		ret = false;
+	fd = open(strbuf_str(&buf), O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return false;
 
-	kmod_module_unref(mod);
+	ret = read_str_safe(fd, read_buf, sizeof(read_buf));
+	close(fd);
+	if (ret < 0) {
+		fprintf(stderr, "failed to read initstate file\n");
+		return false;
+	}
 
-	return ret;
+	return streq(read_buf, "live\n");
 }
 
-static uint8_t elf_identify(void *mem)
+static off_t get_module_name_offset(void *mem)
 {
 	uint8_t *p = mem;
-	return p[EI_CLASS];
+	return (p[EI_CLASS] == ELFCLASS64) ? MODULE_NAME_OFFSET_64 :
+					     MODULE_NAME_OFFSET_32;
+}
+
+static int get_modname(void *mem, unsigned long len, const char **modname)
+{
+	struct kmod_elf *elf;
+	const void *buf;
+	uint64_t off;
+	uint64_t bufsize;
+	int err;
+	off_t offset;
+
+	err = kmod_elf_new(mem, len, &elf);
+	if (err < 0)
+		return err;
+
+	err = kmod_elf_get_section(elf, ".gnu.linkonce.this_module", &off, &bufsize);
+	if (err < 0)
+		return err;
+
+	buf = (const char *)mem + off;
+	kmod_elf_unref(elf);
+
+	offset = get_module_name_offset(mem);
+
+	*modname = (char *)buf + offset;
+	return 0;
 }
 
 TS_EXPORT long init_module(void *mem, unsigned long len, const char *args);
@@ -226,14 +269,8 @@ TS_EXPORT long init_module(void *mem, unsigned long len, const char *args);
 long init_module(void *mem, unsigned long len, _maybe_unused_ const char *args)
 {
 	const char *modname;
-	struct kmod_elf *elf;
 	struct mod *mod;
-	const void *buf;
-	uint64_t off;
-	uint64_t bufsize;
 	int err;
-	uint8_t class;
-	off_t offset;
 
 	init_retcodes();
 
@@ -242,32 +279,17 @@ long init_module(void *mem, unsigned long len, _maybe_unused_ const char *args)
 		return -1;
 	}
 
-	err = kmod_elf_new(mem, len, &elf);
+	err = get_modname(mem, len, &modname);
 	if (err < 0) {
 		errno = -err;
 		return -1;
 	}
 
-	err = kmod_elf_get_section(elf, ".gnu.linkonce.this_module", &off, &bufsize);
-	buf = (const char *)mem + off;
-	kmod_elf_unref(elf);
-
-	if (err < 0)
-		return -1;
-
-	/* We need to open both 32 and 64 bits module - hack! */
-	class = elf_identify(mem);
-	if (class == ELFCLASS64)
-		offset = MODULE_NAME_OFFSET_64;
-	else
-		offset = MODULE_NAME_OFFSET_32;
-
-	modname = (char *)buf + offset;
 	mod = find_module(modules, modname);
 	if (mod != NULL) {
 		errno = mod->errcode;
 		err = mod->ret;
-	} else if (module_is_inkernel(modname)) {
+	} else if (module_is_live(modname)) {
 		err = -1;
 		errno = EEXIST;
 	} else
@@ -390,7 +412,4 @@ void free_resources(void)
 		free(modules);
 		modules = mod;
 	}
-
-	if (ctx)
-		kmod_unref(ctx);
 }
