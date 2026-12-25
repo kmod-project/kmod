@@ -221,7 +221,6 @@ static inline bool module_is_live(const char *modname)
 	return streq(read_buf, "live\n");
 }
 
-/* We need to open both 32 and 64 bits module - hack! */
 static off_t get_module_name_offset(void *mem)
 {
 	uint8_t *p = mem;
