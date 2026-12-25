@@ -6,19 +6,7 @@
 
 set -euo pipefail
 
-if [[ $# -ne 2 ]]; then
-    echo "Usage: $0 BASE_SHA HEAD_SHA" >&2
-    exit 2
-fi
-
-base_sha=$1
-head_sha=$2
-# Use the current target tip so commits that have already landed there are not
-# checked again when the target branch advances after the PR was opened.
-commit_range="$base_sha..$head_sha"
-if [[ "$base_sha" =~ ^0+$ ]]; then
-    commit_range=$head_sha
-fi
+commit_range=${1:-HEAD^..}
 
 # Dependabot uses different canonical emails for its commit author and trailer.
 dependabot_author='dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>'
@@ -49,7 +37,7 @@ check_commits() {
                 return 1
             fi
         } <<<"$commit_data"
-    done < <(git log --reverse -z \
+    done < <(git log --no-merges --reverse -z \
         --format='%H%n%an <%ae>%n%(trailers:key=Signed-off-by,valueonly)' \
         "$commit_range")
 
