@@ -22,11 +22,6 @@
 
 #include <libkmod/libkmod.h>
 
-/* good luck building a kmod_list outside of the library... makes the blacklist
- * function rather pointless */
-/* FIXME: convert the test so we don't need the internal header */
-#include <libkmod/libkmod-internal.h>
-
 #include "testsuite.h"
 
 static const char *null_config;
@@ -388,20 +383,15 @@ static int blacklist_1(void)
 {
 	struct kmod_ctx *ctx;
 	struct kmod_list *list = NULL, *filtered;
-	struct kmod_module *mod;
 	int err;
 
-	static const char *const names[] = { "pcspkr", "pcspkr2", "floppy", "ext4" };
 	static const char *const deps[MAX_NAMES] = { "pcspkr2", "ext4" };
 
 	ctx = kmod_new(NULL, NULL);
 	TS_ASSERT(ctx != NULL);
 
-	for (size_t i = 0; i < ARRAY_SIZE(names); i++) {
-		err = kmod_module_new_from_name(ctx, names[i], &mod);
-		TS_ASSERT(err == 0);
-		list = kmod_list_append(list, mod);
-	}
+	err = kmod_module_new_from_lookup(ctx, "foobar", &list);
+	TS_ASSERT(err == 0);
 
 	err = kmod_module_apply_filter(ctx, KMOD_FILTER_BLACKLIST, list, &filtered);
 	TS_ASSERT(err == 0);
