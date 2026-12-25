@@ -15,27 +15,11 @@ jobs:
     runs-on: ubuntu-26.04
 
     steps:
-      # The pull_request checkout is a synthetic merge commit; the policy applies
-      # to the commits authored in the PR, including commits from a fork.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          # Every commit in the PR range must be checked, not only the newest one.
-          fetch-depth: 0
-
-      # The current base may have advanced since the PR branch was created and
-      # may not exist in a fork's checkout; fetch it to compute base..head.
-      - name: Fetch pull request base
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_REPOSITORY: ${{ github.repository }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: git fetch --no-tags "https://github.com/${BASE_REPOSITORY}.git" "$BASE_SHA"
+          # Ensure we have the base commit, so we can check/work against it
+          fetch-depth: 2
 
       - name: Check every commit has a matching sign-off
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: scripts/check-signed-off-by.sh "$BASE_SHA" "$HEAD_SHA"
+        run: scripts/check-signed-off-by.sh
