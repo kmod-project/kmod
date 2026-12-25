@@ -142,14 +142,17 @@ softdep _modulename_ pre: _modules_ post: _modules_
 	management features.
 
 	pre-deps and post-deps modules are lists of names and/or aliases of
-	other modules that modprobe will attempt to install (or remove) in order
-	before and after the main module given in the _modulename_ argument.
+	other modules that modprobe will attempt to install in order before and
+	after the main module given in the _modulename_ argument, and remove in
+	the reverse order.
 
 	Example: Assume "softdep c pre: a b post: d e" is provided in the
 	configuration. Running "modprobe c" is now equivalent to "modprobe a b c
 	d e" without the softdep. Flags such as --use-blacklist are applied to
 	all the specified modules, while module parameters only apply to module
-	c.
+	c. Similarly, running "modprobe -r c" is equivalent to "modprobe -r e d
+	c b a" without the softdep, where failures to remove softdeps are not
+	fatal.
 
 	Note: if there are *install* or *remove* commands with the same
 	_modulename_ argument, *softdep* takes precedence.
