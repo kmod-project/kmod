@@ -8,9 +8,19 @@ set -euo pipefail
 
 commit_range=${1:-HEAD^..}
 
-# Dependabot uses different canonical emails for its commit author and trailer.
-dependabot_author='dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>'
-dependabot_signoff='dependabot[bot] <support@github.com>'
+check_dependabot_sob() {
+    local -r dependabot_author='dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>'
+    local -r dependabot_signoff='dependabot[bot] <support@github.com>'
+    local -r author="$1"
+    local -r trailer="$2"
+
+    if [[ "$author" == "$trailer" ]] || \
+        [[ "$author" == "$dependabot_author" && "$trailer" == "$dependabot_signoff" ]]; then
+            return 0
+    fi
+
+    return 1
+}
 
 check_commits() {
     local IFS=$'\n'
@@ -25,8 +35,7 @@ check_commits() {
 
             found=0
             while read -r trailer; do
-                if [[ "$author" == "$trailer" ]] || \
-                    [[ "$author" == "$dependabot_author" && "$trailer" == "$dependabot_signoff" ]]; then
+                if check_dependabot_sob "$author" "$trailer"; then
                     found=1
                     break
                 fi
