@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 #
 # SPDX-FileCopyrightText: 2026 Polly Labs <pollychen.lab@gmail.com>
+# SPDX-FileCopyrightText: 2026 Lucas De Marchi <demarchi@kernel.org>
 
 set -euo pipefail
 
