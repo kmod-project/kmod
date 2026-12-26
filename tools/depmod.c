@@ -3017,9 +3017,10 @@ static int do_depmod(int argc, char *argv[])
 	}
 
 	cfg.outdirnamelen = snprintf(cfg.outdirname, sizeof(cfg.outdirname), "%s/%s/%s",
-				     out_root ?: root, module_directory, cfg.kversion);
+				     out_root ? out_root : root, module_directory,
+				     cfg.kversion);
 	if (cfg.outdirnamelen >= sizeof(cfg.outdirname)) {
-		ERR("Bad directory %s/%s/%s: path too long\n", out_root ?: root,
+		ERR("Bad directory %s/%s/%s: path too long\n", out_root ? out_root : root,
 		    module_directory, cfg.kversion);
 		goto cmdline_failed;
 	}

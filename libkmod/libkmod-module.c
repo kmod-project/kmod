@@ -1138,13 +1138,13 @@ KMOD_EXPORT int kmod_module_probe_insert_module(
 
 		if (cmd != NULL && !m->ignorecmd) {
 			if (print_action != NULL)
-				print_action(m, true, options ?: "");
+				print_action(m, true, options ? options : "");
 
 			if (!(flags & KMOD_PROBE_DRY_RUN))
 				err = module_do_install_commands(m, options, &cb);
 		} else {
 			if (print_action != NULL)
-				print_action(m, false, options ?: "");
+				print_action(m, false, options ? options : "");
 
 			if (!(flags & KMOD_PROBE_DRY_RUN))
 				err = kmod_module_insert_module(m, flags, options);
