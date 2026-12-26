@@ -11,7 +11,7 @@ struct index_value {
 	struct index_value *next;
 	uint32_t priority;
 	size_t len;
-	char value[0];
+	char value[];
 };
 
 /* In-memory index (depmod only) */

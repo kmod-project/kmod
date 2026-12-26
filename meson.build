@@ -97,6 +97,7 @@ add_project_arguments(
     '-Wchar-subscripts',
     '-Wendif-labels',
     '-Wfloat-equal',
+    '-Wflex-array-member-not-at-end',
     '-Wformat=2',
     '-Wformat-nonliteral',
     '-Wformat-security',

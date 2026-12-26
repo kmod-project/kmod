@@ -251,7 +251,7 @@ struct index_node_f {
 	struct index_value *values;
 	uint8_t first; /* range of child nodes */
 	uint8_t last;
-	uint32_t children[0];
+	uint32_t children[];
 };
 
 static struct index_node_f *index_read(struct index_file *idx, uint32_t offset)

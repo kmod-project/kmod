@@ -129,7 +129,7 @@ _printf_format_(1, 2) static inline void _show(const char *fmt, ...)
 struct index_value {
 	struct index_value *next;
 	unsigned int priority;
-	char value[0];
+	char value[];
 };
 
 /* In-memory index (depmod only) */
