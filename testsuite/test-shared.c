@@ -723,21 +723,19 @@ static int test_underscores(void)
 		const char *val;
 		const char *res;
 	} teststr[] = {
-		// clang-format off
-		{ "aa-bb-cc_", "aa_bb_cc_" },
-		{ "-aa-bb-cc-", "_aa_bb_cc_" },
-		{ "-aa[-bb-]cc-", "_aa[-bb-]cc_" },
-		{ "-aa-[bb]-cc-", "_aa_[bb]_cc_" },
-		{ "-aa-[b-b]-cc-", "_aa_[b-b]_cc_" },
-		{ "-aa-b[-]b-cc", "_aa_b[-]b_cc" },
-		{ "test1234", "test1234" },
-		{ "test[abcfoobar]2211", "test[abcfoobar]2211" },
-		{ "bar[aaa][bbbb]sss", "bar[aaa][bbbb]sss" },
-		{ "kmod[p.b]lib", "kmod[p.b]lib" },
-		{ "[az]1234[AZ]", "[az]1234[AZ]" },
-		{ "pci:v-d-[0-9]-sv", "pci:v_d_[0-9]_sv" },
-		{ "usb-[a-z]-[0-9-]", "usb_[a-z]_[0-9-]" },
-		// clang-format on
+		{ .val = "aa-bb-cc_", .res = "aa_bb_cc_" },
+		{ .val = "-aa-bb-cc-", .res = "_aa_bb_cc_" },
+		{ .val = "-aa[-bb-]cc-", .res = "_aa[-bb-]cc_" },
+		{ .val = "-aa-[bb]-cc-", .res = "_aa_[bb]_cc_" },
+		{ .val = "-aa-[b-b]-cc-", .res = "_aa_[b-b]_cc_" },
+		{ .val = "-aa-b[-]b-cc", .res = "_aa_b[-]b_cc" },
+		{ .val = "test1234", .res = "test1234" },
+		{ .val = "test[abcfoobar]2211", .res = "test[abcfoobar]2211" },
+		{ .val = "bar[aaa][bbbb]sss", .res = "bar[aaa][bbbb]sss" },
+		{ .val = "kmod[p.b]lib", .res = "kmod[p.b]lib" },
+		{ .val = "[az]1234[AZ]", .res = "[az]1234[AZ]" },
+		{ .val = "pci:v-d-[0-9]-sv", .res = "pci:v_d_[0-9]_sv" },
+		{ .val = "usb-[a-z]-[0-9-]", .res = "usb_[a-z]_[0-9-]" },
 	};
 	static const char *const invalid[] = {
 		// clang-format off
@@ -769,22 +767,20 @@ static int test_path_ends_with_kmod_ext(void)
 		const char *val;
 		bool res;
 	} teststr[] = {
-		// clang-format off
-		{ "/bla.ko", true },
+		{ .val = "/bla.ko", .res = true },
 #if ENABLE_ZLIB
-		{ "/bla.ko.gz", true },
+		{ .val = "/bla.ko.gz", .res = true },
 #endif
 #if ENABLE_XZ
-		{ "/bla.ko.xz", true },
+		{ .val = "/bla.ko.xz", .res = true },
 #endif
 #if ENABLE_ZSTD
-		{ "/bla.ko.zst", true },
+		{ .val = "/bla.ko.zst", .res = true },
 #endif
-		{ "/bla.ko.x", false },
-		{ "/bla.ko.", false },
-		{ "/bla.koz", false },
-		{ "/b", false },
-		// clang-format on
+		{ .val = "/bla.ko.x" },
+		{ .val = "/bla.ko." },
+		{ .val = "/bla.koz" },
+		{ .val = "/b" },
 	};
 
 	for (size_t i = 0; i < ARRAY_SIZE(teststr); i++) {
