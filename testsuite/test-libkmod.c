@@ -612,7 +612,7 @@ static int softdep_config_show(void)
 		const char *key = kmod_config_iter_get_key(iter);
 		const char *value = kmod_config_iter_get_value(iter);
 
-		if (strncmp(key, "mod_show_", strlen("mod_show_")) != 0)
+		if (!strstartswith(key, "mod_show_"))
 			continue;
 
 		for (i = 0; i < ARRAY_SIZE(expected); i++) {
