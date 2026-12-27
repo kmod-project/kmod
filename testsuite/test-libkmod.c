@@ -31,35 +31,50 @@
 
 static const char *null_config;
 
-#define MAX_NAMES 3
+#define MAX_NAMES 4
 
 static int list_contains_modnames(const char *const *modnames,
 				  const struct kmod_list *mod_list)
 {
 	const struct kmod_list *itr;
 	bool found[MAX_NAMES] = {};
-	int mod_index;
+	int in_list = 0, in_array = 0;
 
 	kmod_list_foreach(itr, mod_list) {
 		struct kmod_module *mod = kmod_module_get_module(itr);
 		const char *modname = kmod_module_get_name(mod);
 
-		for (mod_index = 0; mod_index < MAX_NAMES; mod_index++) {
-			if (!modnames[mod_index])
-				break;
+		TS_ASSERT(modname);
+
+		/*
+		 *  XXX: we have /sys/.../holders/.gitkeep, where ".gitkeep" gets promoted
+		 *  to a module, gets fed into kmod_module_new_from_name() which on
+		 *  normalisation converts that to "" and the API does not validate
+		 *  otherwise that the name is a valid module - exists on disk, etc...
+		 *  sigh. Sounds like a few more bugs to fix on a rainy day.
+		 */
+		if (modname[0] == '\0') {
+			kmod_module_unref(mod);
+			continue;
+		}
+
+		in_list++;
+
+		for (size_t mod_index = 0; modnames[mod_index]; mod_index++) {
 			if (streq(modname, modnames[mod_index]))
 				found[mod_index] = true;
 		}
 		kmod_module_unref(mod);
 	}
 
-	for (mod_index = 0; mod_index < MAX_NAMES; mod_index++) {
-		if (!modnames[mod_index])
-			break;
+	for (int mod_index = 0; modnames[mod_index]; mod_index++) {
+		in_array++;
+
 		if (!found[mod_index])
 			return -1;
 	}
-	return 0;
+
+	return in_list == in_array ? 0 : -1;
 }
 
 static int test_load_resources(void)
@@ -444,6 +459,7 @@ static int loaded_1(void)
 			TS_ASSERT(modules[i].refcnt == use_count);
 
 			holders = kmod_module_get_holders(mod);
+			TS_ASSERT(holders);
 
 			err = list_contains_modnames(modules[i].holders, holders);
 			TS_ASSERT(err == 0);
