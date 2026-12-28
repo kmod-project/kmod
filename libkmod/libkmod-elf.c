@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <shared/hash.h>
 #include <shared/util.h>
 
 #include "libkmod.h"
@@ -932,27 +933,86 @@ fallback:
 	return kmod_elf_get_symbols_symtab(elf, array);
 }
 
-static int kmod_elf_crc_find(const struct kmod_elf *elf, uint64_t off,
-			     uint64_t versionslen, const char *name, uint64_t *crc)
+/*
+ * Below this many __versions entries, scanning them for each undefined symbol
+ * costs less than hashing them first.
+ */
+#define VERSIONS_HASH_MIN 32
+
+/*
+ * Check that each symbol name in __versions is NUL terminated and, if there
+ * are enough of them, map each one to its index + 1, so that looking up the
+ * CRC of every undefined symbol does not scan the whole section. The first
+ * entry wins if a name is listed twice.
+ */
+static int kmod_elf_versions_hash(const struct kmod_elf *elf, uint64_t off,
+				  size_t vercount, struct hash **out)
 {
-	size_t namlen, verlen, crclen;
-	uint64_t i;
+	size_t i, namlen, verlen, crclen;
+	struct hash *h = NULL;
+	int err;
 
 	elf_get_modversion_lengths(elf, &verlen, &crclen, &namlen);
 
-	for (i = 0; i < versionslen; i += verlen) {
-		const char *symbol = elf_get_mem(elf, off + i + crclen);
-		if (strnlen(symbol, namlen) == namlen || !streq(name, symbol)) {
-			ELFDBG(elf, "symbol name at index %" PRIu64 " too long\n", i);
-			continue;
-		}
-		*crc = elf_get_uint(elf, off + i, crclen);
-		return i / verlen;
+	if (vercount >= VERSIONS_HASH_MIN) {
+		/* a few names per bucket */
+		h = hash_new(vercount / 4, NULL);
+		if (h == NULL)
+			return -ENOMEM;
 	}
 
-	ELFDBG(elf, "could not find crc for symbol '%s'\n", name);
-	*crc = 0;
-	return -1;
+	for (i = 0; i < vercount; i++) {
+		const char *symbol = elf_get_mem(elf, off + i * verlen + crclen);
+
+		if (strnlen(symbol, namlen) == namlen) {
+			ELFDBG(elf, "symbol name at index %zu too long\n", i);
+			hash_free(h);
+			return -EINVAL;
+		}
+
+		if (h == NULL)
+			continue;
+
+		err = hash_add_unique(h, symbol, (void *)(uintptr_t)(i + 1));
+		if (err < 0 && err != -EEXIST) {
+			hash_free(h);
+			return err;
+		}
+	}
+
+	*out = h;
+	return 0;
+}
+
+static int kmod_elf_crc_find(const struct kmod_elf *elf, uint64_t off, size_t vercount,
+			     const struct hash *versions, const char *name, uint64_t *crc)
+{
+	size_t i, namlen, verlen, crclen;
+	uintptr_t idx = 0;
+
+	elf_get_modversion_lengths(elf, &verlen, &crclen, &namlen);
+
+	if (versions != NULL) {
+		idx = (uintptr_t)hash_find(versions, name);
+	} else {
+		/* the names are known to be NUL terminated */
+		for (i = 0; i < vercount; i++) {
+			if (streq(name, elf_get_mem(elf, off + i * verlen + crclen))) {
+				idx = i + 1;
+				break;
+			}
+		}
+	}
+
+	if (idx == 0) {
+		ELFDBG(elf, "could not find crc for symbol '%s'\n", name);
+		*crc = 0;
+		return -1;
+	}
+
+	idx--;
+	*crc = elf_get_uint(elf, off + idx * verlen, crclen);
+	return idx;
 }
 
 /* from module-init-tools:elfops_core.c */
@@ -970,7 +1030,9 @@ int kmod_elf_get_dependency_symbols(const struct kmod_elf *elf,
 	size_t i, count, namlen, vercount, verlen, symcount, symlen, crclen;
 	bool handle_register_symbols;
 	uint8_t *visited_versions;
+	struct hash *versions = NULL;
 	uint64_t *symcrcs;
+	int err;
 
 	ver_off = elf->sections[KMOD_ELF_SECTION_VERSIONS].offset;
 	versionslen = elf->sections[KMOD_ELF_SECTION_VERSIONS].size;
@@ -1026,6 +1088,12 @@ int kmod_elf_get_dependency_symbols(const struct kmod_elf *elf,
 		visited_versions = calloc(vercount, sizeof(uint8_t));
 		if (visited_versions == NULL)
 			return -ENOMEM;
+
+		err = kmod_elf_versions_hash(elf, ver_off, vercount, &versions);
+		if (err < 0) {
+			free(visited_versions);
+			return err;
+		}
 	}
 
 	handle_register_symbols =
@@ -1038,6 +1106,7 @@ int kmod_elf_get_dependency_symbols(const struct kmod_elf *elf,
 
 	symcrcs = calloc(symcount, sizeof(uint64_t));
 	if (symcrcs == NULL) {
+		hash_free(versions);
 		free(visited_versions);
 		return -ENOMEM;
 	}
@@ -1091,6 +1160,7 @@ int kmod_elf_get_dependency_symbols(const struct kmod_elf *elf,
 			       " bytes, but .symtab entry %zu wants to access offset %" PRIu32
 			       ".\n",
 			       strtablen, i, name_off);
+			hash_free(versions);
 			free(visited_versions);
 			free(symcrcs);
 			return -EINVAL;
@@ -1104,32 +1174,19 @@ int kmod_elf_get_dependency_symbols(const struct kmod_elf *elf,
 
 		count++;
 
-		idx = kmod_elf_crc_find(elf, ver_off, versionslen, name, &crc);
+		idx = kmod_elf_crc_find(elf, ver_off, vercount, versions, name, &crc);
 		if (idx >= 0 && visited_versions != NULL)
 			visited_versions[idx] = 1;
 		symcrcs[i] = crc;
 	}
 
+	hash_free(versions);
+
 	if (visited_versions != NULL) {
 		/* module_layout/struct_module are not visited, but needed */
 		for (i = 0; i < vercount; i++) {
-			if (visited_versions[i] == 0) {
-				const char *name;
-				size_t nlen;
-
-				name = elf_get_mem(elf, ver_off + i * verlen + crclen);
-				nlen = strnlen(name, namlen);
-
-				if (nlen == namlen) {
-					ELFDBG(elf, "symbol name at index %zu too long\n",
-					       i);
-					free(visited_versions);
-					free(symcrcs);
-					return -EINVAL;
-				}
-
+			if (visited_versions[i] == 0)
 				count++;
-			}
 		}
 	}
 
