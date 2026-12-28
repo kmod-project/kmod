@@ -341,12 +341,7 @@ static uint32_t index_get_mask(const struct index_node *node)
 	return mask;
 }
 
-/*
- * Returns the size of the node and its children. It is computed in 64 bits so
- * that index_write() can tell when the index is too big for the node offsets,
- * node->size and node->total are only meaningful when it is not.
- */
-static uint64_t index_calculate_size(struct index_node *node)
+static int index_calculate_size(struct index_node *node, uint32_t max)
 {
 	uint64_t size = 0, total = 0;
 
@@ -358,8 +353,14 @@ static uint64_t index_calculate_size(struct index_node *node)
 
 		for (i = node->first; i <= node->last; i++) {
 			struct index_node *child = node->children[i];
-			if (child != NULL)
-				total += index_calculate_size(child);
+
+			if (child == NULL)
+				continue;
+			if (index_calculate_size(child, max) < 0)
+				return -1;
+			total += child->total;
+			if (total > max)
+				return -1;
 		}
 	}
 
@@ -377,10 +378,13 @@ static uint64_t index_calculate_size(struct index_node *node)
 		}
 	}
 	total += size;
+	if (total > max)
+		return -1;
+
 	node->size = size;
 	node->total = total;
 
-	return total;
+	return 0;
 }
 
 /*
@@ -469,7 +473,7 @@ static int index_write(struct index_node *node, FILE *out)
 	uint32_t u;
 
 	/* Node offsets have to fit below the flags, see enum node_offset */
-	if (index_calculate_size(node) > INDEX_NODE_MASK - first_off) {
+	if (index_calculate_size(node, INDEX_NODE_MASK - first_off) < 0) {
 		ERR("index too large: node offsets must stay below 256 MiB\n");
 		return -EFBIG;
 	}
