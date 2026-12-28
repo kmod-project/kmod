@@ -934,7 +934,14 @@ fallback:
 }
 
 /*
- * Map each symbol name in __versions to its index + 1, so that looking up the
+ * Below this many __versions entries, scanning them for each undefined symbol
+ * costs less than hashing them first.
+ */
+#define VERSIONS_HASH_MIN 32
+
+/*
+ * Check that each symbol name in __versions is NUL terminated and, if there
+ * are enough of them, map each one to its index + 1, so that looking up the
  * CRC of every undefined symbol does not scan the whole section. The first
  * entry wins if a name is listed twice.
  */
@@ -942,15 +949,17 @@ static int kmod_elf_versions_hash(const struct kmod_elf *elf, uint64_t off,
 				  size_t vercount, struct hash **out)
 {
 	size_t i, namlen, verlen, crclen;
-	struct hash *h;
+	struct hash *h = NULL;
 	int err;
 
 	elf_get_modversion_lengths(elf, &verlen, &crclen, &namlen);
 
-	/* a few names per bucket, at least 2 buckets for align_power2() */
-	h = hash_new(vercount / 4 + 2, NULL);
-	if (h == NULL)
-		return -ENOMEM;
+	if (vercount >= VERSIONS_HASH_MIN) {
+		/* a few names per bucket */
+		h = hash_new(vercount / 4, NULL);
+		if (h == NULL)
+			return -ENOMEM;
+	}
 
 	for (i = 0; i < vercount; i++) {
 		const char *symbol = elf_get_mem(elf, off + i * verlen + crclen);
@@ -960,6 +969,9 @@ static int kmod_elf_versions_hash(const struct kmod_elf *elf, uint64_t off,
 			hash_free(h);
 			return -EINVAL;
 		}
+
+		if (h == NULL)
+			continue;
 
 		err = hash_add_unique(h, symbol, (void *)(uintptr_t)(i + 1));
 		if (err < 0 && err != -EEXIST) {
@@ -972,14 +984,25 @@ static int kmod_elf_versions_hash(const struct kmod_elf *elf, uint64_t off,
 	return 0;
 }
 
-static int kmod_elf_crc_find(const struct kmod_elf *elf, uint64_t off,
+static int kmod_elf_crc_find(const struct kmod_elf *elf, uint64_t off, size_t vercount,
 			     const struct hash *versions, const char *name, uint64_t *crc)
 {
-	size_t namlen, verlen, crclen;
+	size_t i, namlen, verlen, crclen;
 	uintptr_t idx = 0;
 
-	if (versions != NULL)
+	elf_get_modversion_lengths(elf, &verlen, &crclen, &namlen);
+
+	if (versions != NULL) {
 		idx = (uintptr_t)hash_find(versions, name);
+	} else {
+		/* the names are known to be NUL terminated */
+		for (i = 0; i < vercount; i++) {
+			if (streq(name, elf_get_mem(elf, off + i * verlen + crclen))) {
+				idx = i + 1;
+				break;
+			}
+		}
+	}
 
 	if (idx == 0) {
 		ELFDBG(elf, "could not find crc for symbol '%s'\n", name);
@@ -987,7 +1010,6 @@ static int kmod_elf_crc_find(const struct kmod_elf *elf, uint64_t off,
 		return -1;
 	}
 
-	elf_get_modversion_lengths(elf, &verlen, &crclen, &namlen);
 	idx--;
 	*crc = elf_get_uint(elf, off + idx * verlen, crclen);
 	return idx;
@@ -1152,7 +1174,7 @@ int kmod_elf_get_dependency_symbols(const struct kmod_elf *elf,
 
 		count++;
 
-		idx = kmod_elf_crc_find(elf, ver_off, versions, name, &crc);
+		idx = kmod_elf_crc_find(elf, ver_off, vercount, versions, name, &crc);
 		if (idx >= 0 && visited_versions != NULL)
 			visited_versions[idx] = 1;
 		symcrcs[i] = crc;
