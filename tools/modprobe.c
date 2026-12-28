@@ -20,6 +20,7 @@
 #include <sys/wait.h>
 
 #include <shared/array.h>
+#include <shared/strbuf.h>
 #include <shared/util.h>
 #include <shared/macro.h>
 
@@ -432,6 +433,30 @@ struct rmmod_chain {
 static int rmmod_do_module(struct kmod_module *mod, int flags,
 			   const struct rmmod_chain *chain);
 
+/* Print the softdep loop from @modname, which is in @chain, back to it */
+static void rmmod_log_loop(const struct rmmod_chain *chain, const char *modname)
+{
+	DECLARE_STRBUF_WITH_STACK(buf, 128);
+	const struct rmmod_chain *c;
+	size_t depth = 0, i, j;
+
+	for (c = chain; !streq(c->modname, modname); c = c->prev)
+		depth++;
+
+	/* the chain is innermost first */
+	strbuf_pushchars(&buf, modname);
+	for (i = depth; i-- > 0;) {
+		for (c = chain, j = 0; j < i; j++)
+			c = c->prev;
+		strbuf_pushchars(&buf, " -> ");
+		strbuf_pushchars(&buf, c->modname);
+	}
+	strbuf_pushchars(&buf, " -> ");
+	strbuf_pushchars(&buf, modname);
+
+	DBG("softdep loop: %s, %s is already being removed\n", strbuf_str(&buf), modname);
+}
+
 /* Remove modules in reverse order */
 static int rmmod_do_modlist(struct kmod_list *list, bool stop_on_errors,
 			    const struct rmmod_chain *chain)
@@ -455,6 +480,7 @@ static int rmmod_do_module(struct kmod_module *mod, int flags,
 {
 	const char *modname = kmod_module_get_name(mod);
 	const struct rmmod_chain self = { chain, modname };
+	const struct rmmod_chain *c;
 	struct kmod_list *pre = NULL, *post = NULL;
 	const char *cmd = NULL;
 	int err;
@@ -464,9 +490,11 @@ static int rmmod_do_module(struct kmod_module *mod, int flags,
 	 * progress, e.g. "softdep a post: b" and "softdep b post: a": that one
 	 * takes care of itself.
 	 */
-	for (; chain != NULL; chain = chain->prev) {
-		if (streq(chain->modname, modname))
+	for (c = chain; c != NULL; c = c->prev) {
+		if (streq(c->modname, modname)) {
+			rmmod_log_loop(chain, modname);
 			return 0;
+		}
 	}
 
 	if (!ignore_commands) {
