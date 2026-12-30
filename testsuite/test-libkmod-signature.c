@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <shared/util.h>
+
 #include <libkmod/libkmod-internal-signature.h>
 
 #include "testsuite.h"
@@ -21,8 +23,8 @@ DEFINE_TEST(test_hash_algo_names,
 static int test_hash_algo_sm3_rmd128(void)
 {
 	TS_ASSERT(HASH_ALGO_SM3_256 == 17);
-	TS_ASSERT(strcmp(pkey_hash_algo[HASH_ALGO_SM3_256], "sm3") == 0);
-	TS_ASSERT(strcmp(pkey_hash_algo[HASH_ALGO_RIPE_MD_128], "rmd128") == 0);
+	TS_ASSERT(streq(pkey_hash_algo[HASH_ALGO_SM3_256], "sm3"));
+	TS_ASSERT(streq(pkey_hash_algo[HASH_ALGO_RIPE_MD_128], "rmd128"));
 
 	return 0;
 }
