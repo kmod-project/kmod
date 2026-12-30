@@ -20,6 +20,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          sparse-checkout: |
+            /NEWS
+          sparse-checkout-cone-mode: false
+          # Full history also fetches the tags used by the shortlog below.
           fetch-depth: 0
 
       - name: Prepare release notes
