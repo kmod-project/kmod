@@ -132,6 +132,17 @@ DEFINE_TEST(modprobe_softdep_loop,
 	.modules_loaded = "mod-loop-a,mod-loop-b",
 	);
 
+static int modprobe_softdep_remove_loop(void)
+{
+	return EXEC_TOOL(modprobe, "--remove", "--show-depends", "mod-loop-a");
+}
+DEFINE_TEST(modprobe_softdep_remove_loop,
+	    .description = "check if modprobe -r breaks softdep loop",
+	    .config = {
+		    [TC_UNAME_R] = "4.4.4",
+		    [TC_ROOTFS] = TESTSUITE_ROOTFS "test-modprobe/softdep-remove-loop",
+	    });
+
 static int modprobe_weakdep_loop(void)
 {
 	return EXEC_TOOL(modprobe, "mod-loop-b");
