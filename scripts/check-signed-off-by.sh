@@ -25,7 +25,7 @@ dependabot_signoff='dependabot[bot] <support@github.com>'
 
 check_commits() {
     local IFS=$'\n'
-    local commit_data commit author trailer found commit_count=0
+    local commit_data commit author trailer committer link found commit_count=0
 
     while read -r -d '' commit_data; do
         commit_count=$((commit_count + 1))
@@ -46,6 +46,16 @@ check_commits() {
             if ((found == 0)); then
                 echo "::error::Commit $commit is missing a matching Signed-off-by trailer for $author"
                 return 1
+            fi
+
+            if [[ ${CHECK_LINK_TRAILERS:-false} == true ]]; then
+                # Committer metadata is not authenticated; this is a lint check.
+                committer=$(git show -s --format='%cn <%ce>' "$commit")
+                link=$(git show -s --format='%(trailers:key=Link)' "$commit")
+                if [[ -n $link && $committer != 'Lucas De Marchi <demarchi@kernel.org>' ]]; then
+                    echo "::error::Commit $commit has a Link trailer; use Reference instead"
+                    return 1
+                fi
             fi
         } <<<"$commit_data"
     done < <(git log --reverse -z \
